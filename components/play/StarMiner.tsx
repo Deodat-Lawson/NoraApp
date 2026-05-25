@@ -1227,9 +1227,9 @@ function Playing({
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-4 max-w-5xl mx-auto">
       <div>
         {/* Top bar */}
-        <div className="flex items-center justify-between mb-3 px-1 gap-3">
+        <div className="flex flex-wrap items-center justify-between mb-3 px-1 gap-3">
           <div
-            className="font-serif tabular-nums text-3xl leading-none shrink-0"
+            className="font-serif tabular-nums text-2xl sm:text-3xl leading-none shrink-0"
             style={{
               color: warn ? "#F4A7B9" : "#FFF6EC",
               textShadow: warn ? "0 0 16px rgba(244,167,185,0.7)" : "none",

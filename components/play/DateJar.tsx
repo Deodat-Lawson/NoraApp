@@ -133,7 +133,10 @@ function Wheel({
   const palette = ["#3A2E6E", "#6B5B95", "#3A2E6E", "#6B5B95"];
 
   return (
-    <div className="relative" style={{ width: size, height: size }}>
+    <div
+      className="relative w-full mx-auto"
+      style={{ maxWidth: size, aspectRatio: "1 / 1" }}
+    >
       {/* Pointer at top */}
       <div
         className="absolute left-1/2 -translate-x-1/2 z-10"
@@ -158,7 +161,12 @@ function Wheel({
           filter: "drop-shadow(0 0 30px rgba(244,167,185,0.25))",
         }}
       >
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <svg
+          width="100%"
+          height="100%"
+          viewBox={`0 0 ${size} ${size}`}
+          preserveAspectRatio="xMidYMid meet"
+        >
           {ideas.length === 0 ? (
             <circle cx={cx} cy={cy} r={r - 2} fill="#1B1438" />
           ) : (

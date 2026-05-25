@@ -112,12 +112,11 @@ function Card({
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    // Crisp on HiDPI.
+    // Crisp on HiDPI. We size the drawing buffer at the design dimensions ×
+    // dpr — CSS handles fitting it into the responsive wrapper.
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = W * dpr;
     canvas.height = H * dpr;
-    canvas.style.width = W + "px";
-    canvas.style.height = H + "px";
     ctx.scale(dpr, dpr);
 
     // Background fill with a soft gradient + sparkle dots so it looks foil-y.
@@ -209,16 +208,19 @@ function Card({
   }, [done, onRevealed]);
 
   return (
-    <div className="relative" style={{ width: W, height: H }}>
+    <div
+      className="relative w-full"
+      style={{ maxWidth: W, aspectRatio: `${W} / ${H}` }}
+    >
       {/* The hidden compliment underneath */}
       <div
-        className="absolute inset-0 rounded-2xl flex items-center justify-center p-8 text-center"
+        className="absolute inset-0 rounded-2xl flex items-center justify-center p-6 sm:p-8 text-center"
         style={{
           background: "linear-gradient(135deg, #FFD3A5 0%, #F4A7B9 100%)",
         }}
       >
         <p
-          className="font-hand text-3xl md:text-4xl leading-tight"
+          className="font-hand text-2xl sm:text-3xl md:text-4xl leading-tight"
           style={{ color: "#1B1438" }}
         >
           {body}
@@ -228,11 +230,7 @@ function Card({
       {/* The foil on top */}
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 rounded-2xl touch-none cursor-grab active:cursor-grabbing"
-        style={{
-          width: W,
-          height: H,
-        }}
+        className="absolute inset-0 w-full h-full rounded-2xl touch-none cursor-grab active:cursor-grabbing"
       />
 
       {/* Progress + dismiss */}

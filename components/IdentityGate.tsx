@@ -34,7 +34,7 @@ export function IdentityGate() {
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center px-6 overflow-hidden"
+      className="fixed inset-0 z-[60] flex items-center justify-center px-4 sm:px-6 overflow-y-auto py-8"
       style={{
         background:
           "radial-gradient(ellipse at 50% 30%, rgba(244,167,185,0.12) 0%, transparent 55%), linear-gradient(to bottom, #0a0820 0%, #1B1438 50%, #3A2E6E 100%)",
@@ -44,22 +44,22 @@ export function IdentityGate() {
       <BackdropStars />
       <CrossfadeGlow hovered={hover} />
 
-      <div className="relative max-w-3xl w-full text-center animate-fade-in">
+      <div className="relative max-w-3xl w-full text-center animate-fade-in my-auto">
         <div className="text-gold/90 text-sm mb-3 tracking-[0.4em]">
           ✦ · ✶ · ✦
         </div>
-        <h1 className="font-serif text-4xl md:text-6xl text-cream leading-tight">
+        <h1 className="font-serif text-3xl sm:text-4xl md:text-6xl text-cream leading-tight">
           {config.projectName}
         </h1>
-        <p className="mt-3 font-serif italic text-cream/75 text-lg">
+        <p className="mt-3 font-serif italic text-cream/75 text-base sm:text-lg">
           {config.tagline}
         </p>
 
-        <div className="mt-14 md:mt-16">
-          <div className="text-xs uppercase tracking-[0.4em] text-lavender/80 mb-10">
+        <div className="mt-8 sm:mt-14 md:mt-16">
+          <div className="text-[10px] sm:text-xs uppercase tracking-[0.3em] sm:tracking-[0.4em] text-lavender/80 mb-6 sm:mb-10">
             {t("gate.who")}
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-14 max-w-2xl mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 md:gap-14 max-w-2xl mx-auto">
             <IdentityCard
               person={config.you}
               onHover={(h) => setHover(h ? "you" : null)}
@@ -71,7 +71,7 @@ export function IdentityGate() {
               onPick={() => pick("her")}
             />
           </div>
-          <p className="mt-10 text-xs text-cream/45 max-w-sm mx-auto leading-relaxed">
+          <p className="mt-6 sm:mt-10 text-xs text-cream/45 max-w-sm mx-auto leading-relaxed px-2">
             {t("gate.note")}
           </p>
         </div>
@@ -94,24 +94,26 @@ function IdentityCard({
       onClick={onPick}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
-      className="group relative flex flex-col items-center gap-5 p-2 transition-transform hover:-translate-y-1 active:translate-y-0"
+      className="group relative flex flex-col items-center gap-4 sm:gap-5 p-2 transition-transform hover:-translate-y-1 active:translate-y-0"
     >
-      <FancyAvatar
-        name={person.name}
-        accent={person.accent}
-        secondaryAccent={person.secondaryAccent}
-        photoUrl={person.photoUrl || undefined}
-        size={180}
-      />
+      <div className="origin-center scale-[0.72] sm:scale-90 md:scale-100">
+        <FancyAvatar
+          name={person.name}
+          accent={person.accent}
+          secondaryAccent={person.secondaryAccent}
+          photoUrl={person.photoUrl || undefined}
+          size={180}
+        />
+      </div>
       <div>
-        <div className="font-serif text-cream text-3xl md:text-4xl tracking-wide">
+        <div className="font-serif text-cream text-2xl sm:text-3xl md:text-4xl tracking-wide">
           {person.name}
         </div>
-        <div className="mt-1 text-[10px] uppercase tracking-[0.4em] text-cream/55">
+        <div className="mt-1 text-[10px] uppercase tracking-[0.3em] sm:tracking-[0.4em] text-cream/55">
           {person.city}
         </div>
         {person.motto && (
-          <div className="mt-3 font-hand text-xl" style={{ color: person.accent }}>
+          <div className="mt-2 sm:mt-3 font-hand text-lg sm:text-xl px-2" style={{ color: person.accent }}>
             "{person.motto}"
           </div>
         )}

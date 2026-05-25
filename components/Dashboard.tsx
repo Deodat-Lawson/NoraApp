@@ -55,7 +55,7 @@ export function Dashboard() {
   }, []);
 
   return (
-    <div className="w-full max-w-6xl space-y-5">
+    <div className="w-full max-w-6xl space-y-4 sm:space-y-5">
       <GreetingCard
         me={me}
         partner={partner}
@@ -66,21 +66,21 @@ export function Dashboard() {
       <OnThisDayRow />
 
       {/* Top bento — the headline moments. */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
         <CountdownCard now={now} partnerName={partner.name} />
         <GlobeCard />
       </div>
 
       {/* Daily ritual row. */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
         <DaysTogetherCard now={now} />
         <TodayQuestionCard author={author} partner={partner} />
         <StreakCard />
       </div>
 
       {/* Moods + Thinking of You. */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+        <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
           <MoodCard owner="you" />
           <MoodCard owner="her" />
         </div>
@@ -88,7 +88,7 @@ export function Dashboard() {
       </div>
 
       {/* Action cards. */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
         <CapsulesCard />
         <CouponsCard partnerKey={partnerKey} accent={me.accent} />
         <RecentWhispersCard partnerKey={partnerKey} />
@@ -136,33 +136,37 @@ function GreetingCard({
         }}
         aria-hidden
       />
-      <div className="relative flex flex-col md:flex-row gap-6 md:items-center">
-        <FancyAvatar
-          name={me.name}
-          accent={me.accent}
-          secondaryAccent={me.secondaryAccent}
-          photoUrl={me.photoUrl || undefined}
-          size={96}
-          interactive={false}
-        />
-        <div className="flex-1 min-w-0">
-          <div
-            className="text-[10px] uppercase tracking-[0.4em]"
-            style={{ color: me.accent }}
-          >
-            {t("dashboard.yourSkyToday")}
+      <div className="relative flex flex-col md:flex-row gap-4 sm:gap-6 md:items-center">
+        <div className="flex items-start gap-4 md:contents">
+          <div className="shrink-0">
+            <FancyAvatar
+              name={me.name}
+              accent={me.accent}
+              secondaryAccent={me.secondaryAccent}
+              photoUrl={me.photoUrl || undefined}
+              size={72}
+              interactive={false}
+            />
           </div>
-          <h2 className="font-serif text-3xl md:text-4xl text-cream mt-1 leading-tight">
-            {greeting}, {me.name.toLowerCase()}.
-          </h2>
-          {me.motto && (
-            <p className="mt-2 font-hand text-2xl text-cream/85">
-              "{me.motto}"
-            </p>
-          )}
+          <div className="flex-1 min-w-0">
+            <div
+              className="text-[10px] uppercase tracking-[0.3em] sm:tracking-[0.4em]"
+              style={{ color: me.accent }}
+            >
+              {t("dashboard.yourSkyToday")}
+            </div>
+            <h2 className="font-serif text-2xl sm:text-3xl md:text-4xl text-cream mt-1 leading-tight">
+              {greeting}, {me.name.toLowerCase()}.
+            </h2>
+            {me.motto && (
+              <p className="mt-2 font-hand text-xl sm:text-2xl text-cream/85">
+                "{me.motto}"
+              </p>
+            )}
+          </div>
         </div>
         <div className="hidden md:block w-px h-20 bg-cream/10" />
-        <div className="text-right md:text-left">
+        <div className="text-left">
           <div className="text-[10px] uppercase tracking-[0.3em] text-cream/55">
             {t("dashboard.partnerRightNow", { name: partner.name.toLowerCase() })}
           </div>
@@ -595,7 +599,7 @@ function Card({
 }) {
   return (
     <div
-      className={`card-surface p-5 md:p-6 h-full transition ${
+      className={`card-surface p-4 sm:p-5 md:p-6 h-full transition ${
         noHover ? "" : "hover:scale-[1.01]"
       } ${span === "full" ? "" : ""} ${className}`}
       style={{ borderColor: `${accent}33` }}

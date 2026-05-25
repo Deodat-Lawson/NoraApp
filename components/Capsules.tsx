@@ -32,7 +32,7 @@ export function Capsules() {
   }
 
   return (
-    <main className="relative min-h-screen pt-24 pb-24 px-6">
+    <main className="relative min-h-screen pt-24 pb-28 px-4 sm:px-6">
       <div
         className="absolute inset-0 -z-10"
         style={{
@@ -42,10 +42,10 @@ export function Capsules() {
       />
 
       <div className="mx-auto max-w-4xl">
-        <header className="text-center mb-10 animate-fade-in">
+        <header className="text-center mb-8 sm:mb-10 animate-fade-in">
           <div className="text-gold/90 text-sm mb-3">✦ ✶ ✦</div>
-          <h1 className="font-serif text-4xl md:text-5xl text-cream">Time Capsules</h1>
-          <p className="mt-3 font-serif italic text-cream/70 max-w-xl mx-auto">
+          <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-cream">Time Capsules</h1>
+          <p className="mt-3 font-serif italic text-cream/70 max-w-xl mx-auto text-sm sm:text-base">
             sealed letters with a date they're allowed to open — and not a
             moment sooner. write one alone, or one together for the day you'll
             be in the same room again.
@@ -120,7 +120,7 @@ function CapsuleComposer() {
   return (
     <form
       onSubmit={submit}
-      className="card-surface p-6 max-w-2xl mx-auto mb-12 animate-fade-in"
+      className="card-surface p-4 sm:p-6 max-w-2xl mx-auto mb-12 animate-fade-in"
     >
       <div className="flex items-center justify-between mb-4">
         <div className="text-xs uppercase tracking-[0.3em] text-lavender/80">
@@ -165,7 +165,7 @@ function CapsuleComposer() {
             ? "your side of the duet. nora will add her side before you can seal it."
             : "what should they read, when this opens?"
         }
-        className="mt-4 w-full bg-midnight/40 border border-lavender/15 rounded-xl p-4 text-cream placeholder:text-cream/30 outline-none focus:border-rose/40 transition resize-none font-hand text-2xl leading-relaxed"
+        className="mt-4 w-full bg-midnight/40 border border-lavender/15 rounded-xl p-3 sm:p-4 text-cream placeholder:text-cream/30 outline-none focus:border-rose/40 transition resize-none font-hand text-xl sm:text-2xl leading-relaxed"
       />
 
       <div className="mt-4 flex flex-wrap items-center gap-4">
@@ -604,14 +604,14 @@ function CapsuleModal({
         className="relative w-full max-w-2xl card-surface overflow-hidden animate-fade-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-6 md:p-8">
+        <div className="p-4 sm:p-6 md:p-8 max-h-[85vh] overflow-y-auto">
           <div className="text-xs uppercase tracking-[0.3em] text-gold/85 mb-2">
             ✦ opened ✦
           </div>
           <div className="text-xs uppercase tracking-[0.25em] text-cream/60 mb-1">
             sealed for {date}
           </div>
-          <h2 className="font-serif text-3xl md:text-4xl text-cream leading-tight">
+          <h2 className="font-serif text-2xl sm:text-3xl md:text-4xl text-cream leading-tight">
             {capsule.title}
           </h2>
 
@@ -634,7 +634,7 @@ function CapsuleModal({
                       year: "numeric",
                     })}
                   </div>
-                  <p className="font-hand text-2xl md:text-3xl text-cream leading-relaxed whitespace-pre-wrap">
+                  <p className="font-hand text-xl sm:text-2xl md:text-3xl text-cream leading-relaxed whitespace-pre-wrap">
                     {c.body}
                   </p>
                 </div>

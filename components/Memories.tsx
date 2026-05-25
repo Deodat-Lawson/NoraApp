@@ -39,7 +39,7 @@ export function Memories() {
   }
 
   return (
-    <main className="relative min-h-screen pt-24 pb-24 px-6">
+    <main className="relative min-h-screen pt-24 pb-28 px-4 sm:px-6">
       <div
         className="absolute inset-0 -z-10"
         style={{
@@ -49,12 +49,12 @@ export function Memories() {
       />
 
       <div className="mx-auto max-w-5xl">
-        <header className="text-center mb-10 animate-fade-in">
+        <header className="text-center mb-8 sm:mb-10 animate-fade-in">
           <div className="text-gold/90 text-sm mb-3">✦ ✶ ✦</div>
-          <h1 className="font-serif text-4xl md:text-5xl text-cream">
+          <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-cream">
             Our Constellation
           </h1>
-          <p className="mt-3 font-serif italic text-cream/70 max-w-md mx-auto">
+          <p className="mt-3 font-serif italic text-cream/70 max-w-md mx-auto text-sm sm:text-base">
             every memory you save becomes a star. drift around your sky, or
             scroll the timeline below.
           </p>
@@ -152,7 +152,7 @@ function TimelineView({ onOpen }: { onOpen: (m: Memory) => void }) {
             <span className="font-serif text-2xl text-cream/90">{year}</span>
             <span className="h-px flex-1 bg-gradient-to-l from-transparent to-dusk/60" />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {items.map((m) => (
               <PolaroidCard key={m.id} memory={m} onOpen={onOpen} />
             ))}
@@ -259,21 +259,21 @@ function MemoryDetailModal({
         aria-hidden
       />
       <article
-        className="relative w-full max-w-2xl card-surface overflow-hidden animate-fade-in"
+        className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto card-surface animate-fade-in"
         onClick={(e) => e.stopPropagation()}
       >
         {memory.photoDataUrl && (
           <img
             src={memory.photoDataUrl}
             alt={memory.title}
-            className="w-full max-h-[60vh] object-contain bg-midnight"
+            className="w-full max-h-[50vh] sm:max-h-[60vh] object-contain bg-midnight"
           />
         )}
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           <div className="text-xs uppercase tracking-[0.3em] text-lavender/80">
             {date}
           </div>
-          <h2 className="font-serif text-2xl md:text-3xl text-cream mt-1">
+          <h2 className="font-serif text-xl sm:text-2xl md:text-3xl text-cream mt-1">
             {memory.title}
           </h2>
           {memory.caption && (
@@ -281,12 +281,12 @@ function MemoryDetailModal({
               {memory.caption}
             </p>
           )}
-          <div className="mt-5 flex items-center justify-between text-xs">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <span className="text-cream/55">
               added by {authorName(memory.author).toLowerCase()}
               {memory.fromDream && " · a dream we made real"}
             </span>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <button
                 onClick={() => {
                   const newCaption = prompt(

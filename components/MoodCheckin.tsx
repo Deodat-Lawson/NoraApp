@@ -43,7 +43,7 @@ export function MoodCheckin({ owner }: { owner: Author }) {
   };
 
   return (
-    <div className="card-surface px-6 py-5 relative">
+    <div className="card-surface px-4 sm:px-6 py-4 sm:py-5 relative">
       {/* "Whose card" header */}
       <div className="text-xs uppercase tracking-[0.3em] text-lavender/80 mb-3 text-center">
         {t("mood.title", { name: ownerName.toLowerCase() })}

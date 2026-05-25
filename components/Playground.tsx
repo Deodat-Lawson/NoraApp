@@ -80,7 +80,7 @@ export function Playground() {
   }
 
   return (
-    <main className="relative min-h-screen pt-24 pb-24 px-6">
+    <main className="relative min-h-screen pt-24 pb-28 px-4 sm:px-6">
       <div
         className="absolute inset-0 -z-10"
         style={{
@@ -435,7 +435,7 @@ function FeaturedCard({
   const headline = tt(headlineKey, { label: label.toLowerCase() });
   return (
     <section
-      className="relative card-surface p-6 md:p-7 overflow-hidden animate-fade-in"
+      className="relative card-surface p-4 sm:p-6 md:p-7 overflow-hidden animate-fade-in"
       style={{
         borderColor:
           status.state === "your-turn"
@@ -455,9 +455,9 @@ function FeaturedCard({
         }}
         aria-hidden
       />
-      <div className="relative flex flex-wrap items-center gap-5">
+      <div className="relative flex flex-wrap items-center gap-3 sm:gap-5">
         <div
-          className="shrink-0 w-14 h-14 rounded-full flex items-center justify-center text-3xl"
+          className="shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center text-2xl sm:text-3xl"
           style={{
             background: `radial-gradient(circle, ${tile.accent}66 0%, ${tile.accent}11 70%, transparent 100%)`,
             color: tile.accent,
@@ -467,10 +467,10 @@ function FeaturedCard({
           {tile.symbol}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] uppercase tracking-[0.4em] text-gold/90">
+          <div className="text-[10px] uppercase tracking-[0.3em] sm:tracking-[0.4em] text-gold/90">
             {t("play.nextUp")}
           </div>
-          <h2 className="mt-1 font-serif text-cream text-2xl md:text-3xl">
+          <h2 className="mt-1 font-serif text-cream text-xl sm:text-2xl md:text-3xl">
             {headline}
           </h2>
           {status.detail && (
@@ -479,7 +479,7 @@ function FeaturedCard({
         </div>
         <button
           onClick={onOpen}
-          className="ml-auto rounded-full px-6 py-3 text-sm font-medium text-midnight transition hover:scale-[1.03]"
+          className="w-full sm:w-auto sm:ml-auto rounded-full px-5 sm:px-6 py-3 text-sm font-medium text-midnight transition hover:scale-[1.03]"
           style={{
             background: "linear-gradient(135deg, #F4A7B9 0%, #FFD3A5 100%)",
             boxShadow: "0 0 24px rgba(244,167,185,0.4)",
