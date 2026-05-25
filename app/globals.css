@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --midnight: #1B1438;
+  --twilight: #3A2E6E;
+  --dusk: #6B5B95;
+  --rose: #F4A7B9;
+  --peach: #FFD3A5;
+  --lavender: #C9B8E8;
+  --cream: #FFF6EC;
+  --gold: #F2C75C;
+}
+
+html, body {
+  background: var(--midnight);
+  color: var(--cream);
+  font-family: var(--font-nunito), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* The signature vertical gradient — peach at the horizon rising through rose
+ * and violet into deep indigo overhead. */
+.sky-canvas {
+  background: linear-gradient(
+    to bottom,
+    #0a0820 0%,
+    #1B1438 25%,
+    #3A2E6E 50%,
+    #6B5B95 68%,
+    #F4A7B9 85%,
+    #FFD3A5 100%
+  );
+}
+
+/* Soft radial glow used behind stars and the moon. */
+.glow-rose {
+  box-shadow:
+    0 0 24px rgba(244, 167, 185, 0.55),
+    0 0 60px rgba(244, 167, 185, 0.25);
+}
+.glow-gold {
+  box-shadow:
+    0 0 28px rgba(242, 199, 92, 0.65),
+    0 0 80px rgba(242, 199, 92, 0.3);
+}
+.glow-lavender {
+  box-shadow:
+    0 0 20px rgba(201, 184, 232, 0.5),
+    0 0 60px rgba(201, 184, 232, 0.2);
+}
+.glow-peach {
+  box-shadow:
+    0 0 30px rgba(255, 211, 165, 0.7),
+    0 0 80px rgba(255, 211, 165, 0.35);
+}
+
+/* A four-point star, used for accents. */
+.sparkle {
+  background:
+    radial-gradient(closest-side, currentColor 0%, transparent 70%),
+    linear-gradient(to right, currentColor 0%, currentColor 100%) center / 100% 2px no-repeat,
+    linear-gradient(to bottom, currentColor 0%, currentColor 100%) center / 2px 100% no-repeat;
+}
+
+/* A 4-pointed sparkle made of two rotated rhombuses, for headers. */
+.star-bullet {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  background:
+    conic-gradient(
+      from 0deg,
+      transparent 0deg 30deg,
+      currentColor 45deg,
+      transparent 60deg 120deg,
+      currentColor 135deg,
+      transparent 150deg 210deg,
+      currentColor 225deg,
+      transparent 240deg 300deg,
+      currentColor 315deg,
+      transparent 330deg 360deg
+    );
+  border-radius: 50%;
+}
+
+/* Disable selection on purely decorative items. */
+.no-select { user-select: none; }
+
+/* Frosted card surface — used for everything that sits on the sky. */
+.card-surface {
+  background: rgba(27, 20, 56, 0.55);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(201, 184, 232, 0.18);
+  border-radius: 1.25rem;
+}
+
+/* Used by the breathing sky background to feel alive. */
+@keyframes skyBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+::selection {
+  background: rgba(244, 167, 185, 0.35);
+  color: var(--cream);
+}

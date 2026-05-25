@@ -1,0 +1,53 @@
+// Pre-seeded content for the Playground. All of this is editable / addable
+// from the UI — these are just starting points so the wheel and scratch deck
+// aren't empty on first load.
+
+export const DATE_IDEAS_SEED: string[] = [
+  "Watch the same film together over a video call.",
+  "Cook the same recipe in two kitchens at the same time.",
+  "Interview each other with ten questions you've never asked.",
+  "Stargaze over video — both step outside, both look up.",
+  "Walk somewhere new in your own city, with the other on the call.",
+  "Read the same chapter of a book, then talk about it.",
+  "Pick a playlist, hit play at the same second, dance in your own room.",
+  "Each of you draw the other from memory. Trade the drawings.",
+  "Order dinner from each other's favourite restaurant for delivery.",
+  "Show each other the place you grew up, on a slow walking tour.",
+  "Play a video game together while on call.",
+  "Each pick a song that reminds you of the other and explain why.",
+  "Open the same online museum and wander it together.",
+  "Watch the sunset (for one of you) and sunrise (for the other) at the same time.",
+  "Write a poem together, alternating lines over messages.",
+  "Try a new yoga / stretch video at the same time.",
+  "Make a list of everything you'd do on your next reunion.",
+  "Pick three photos from your week and tell the story of each.",
+  "Plan your fantasy dream trip together — itinerary and all.",
+  "Send a voice note saying everything you'd say in person tonight.",
+];
+
+export const COMPLIMENTS_SEED: string[] = [
+  "you make the world feel a little softer to me.",
+  "the way you laugh is one of my favourite sounds.",
+  "i love how curious you are about the smallest things.",
+  "you are braver than you give yourself credit for.",
+  "i would still pick you, every time.",
+  "your kindness is the kind that doesn't ask to be noticed.",
+  "you make ordinary moments feel like something.",
+  "i love the way you light up when you talk about what you love.",
+  "i'm so proud of you, more often than I say.",
+  "you are the best part of my day, even on the days we don't talk.",
+  "you are the home I keep walking back to.",
+  "the way you love is patient and steady, and it has changed me.",
+  "you make me brave.",
+  "i think about something you said weeks ago, still.",
+  "your handwriting could undo me from across an ocean.",
+  "i love who I'm becoming alongside you.",
+  "the universe really did its homework when it made you.",
+  "you're the soft place at the end of every hard day.",
+  "i love how seriously you take the things that matter to you.",
+  "you have the kindest eyes I've ever known.",
+  "i love the way you remember things — small things, my things.",
+  "you don't have to do anything for me to be sure of you.",
+  "you are my favourite reason to come home.",
+  "i love you in this lifetime and I'll find you in the next one.",
+];
