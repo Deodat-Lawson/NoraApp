@@ -6,13 +6,18 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.1.0",
     "@react-three/fiber": "^9.6.1",
+    "drizzle-orm": "^0.45.2",
     "next": "^15.1.7",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "swr": "^2.4.1",
     "three": "^0.170.0"
   },
   "devDependencies": {
@@ -21,8 +26,12 @@
     "@types/react-dom": "^18.3.1",
     "@types/three": "^0.170.0",
     "autoprefixer": "^10.4.20",
+    "dotenv": "^17.4.2",
+    "drizzle-kit": "^0.31.10",
     "postcss": "^8.4.49",
+    "server-only": "^0.0.1",
     "tailwindcss": "^3.4.15",
+    "tsx": "^4.22.3",
     "typescript": "^5.6.3"
   }
 }

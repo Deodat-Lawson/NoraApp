@@ -29,8 +29,8 @@ const en = {
 
   // Settings
   "settings.title": "sky settings",
-  "settings.ambient.label": "ambient soundscape",
-  "settings.ambient.sub": "a quiet drifting pad.",
+  "settings.ambient.label": "background music",
+  "settings.ambient.sub": "九万字, softly in the background.",
   "settings.chime.label": "soft chimes",
   "settings.chime.sub": "when a heart lands, when a capsule opens.",
   "settings.language.label": "language",
@@ -183,6 +183,9 @@ const en = {
   "play.game.quiz.title": "How Well Do You Know Me",
   "play.game.quiz.tag": "questions only you can answer",
   "play.game.quiz.desc": "each writes about themselves. the other guesses.",
+  "play.game.daily.title": "Today's Question",
+  "play.game.daily.tag": "one a day, between us",
+  "play.game.daily.desc": "answer the question of the day. unlocks when you both do.",
   "play.game.jar.title": "The Date Jar",
   "play.game.jar.tag": "spin the sky",
   "play.game.jar.desc": "a random date idea, picked from your jar.",
@@ -216,8 +219,8 @@ const zh: Dict = {
 
   // Settings
   "settings.title": "天空设置",
-  "settings.ambient.label": "环境音",
-  "settings.ambient.sub": "一段轻轻飘动的背景声。",
+  "settings.ambient.label": "背景音乐",
+  "settings.ambient.sub": "《九万字》，轻轻在背景里播放。",
   "settings.chime.label": "轻柔的提示音",
   "settings.chime.sub": "送出爱心、打开胶囊时的小铃声。",
   "settings.language.label": "语言",
@@ -370,6 +373,9 @@ const zh: Dict = {
   "play.game.quiz.title": "你有多了解我",
   "play.game.quiz.tag": "只有你才答得对的问题",
   "play.game.quiz.desc": "各自写关于自己的题,让对方猜。",
+  "play.game.daily.title": "今日一问",
+  "play.game.daily.tag": "我俩之间,一日一问",
+  "play.game.daily.desc": "回答今天的小问题。两人都答完才会一起亮起来。",
   "play.game.jar.title": "约会摇签罐",
   "play.game.jar.tag": "转一转,看今晚做什么",
   "play.game.jar.desc": "随机抽一个约会主意。",

@@ -34,7 +34,7 @@ export const config = {
   // The two of you
   you: {
     name: "Timothy",
-    petName: "Tim",
+    petName: "Timmy",
     city: "New York",
     timeZone: "America/New_York",
     lat: 40.7128,
@@ -60,8 +60,11 @@ export const config = {
   } satisfies PersonConfig,
 
   // Anchor dates — ISO format (YYYY-MM-DD)
-  anniversary: "2024-09-14",   // the day you became "us"
-  reunionDate: "2026-07-10",   // next time you'll hold each other
+  anniversary: "2025-03-01",   // the day you became "us"
+  reunionDate: "2026-07-04",   // next time you'll hold each other
+
+  // The song that means "us"
+  song: "九万字",
 
   // A line to whisper under the moon
   moonGreeting: "tonight we are both under the same moon.",

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
-import { playChime, startAmbient, stopAmbient } from "@/lib/sound";
+import { playChime } from "@/lib/sound";
 import { updateSettings, useSettings } from "@/lib/store";
 
 export function SettingsPanel() {
@@ -23,18 +23,6 @@ export function SettingsPanel() {
     return () => window.removeEventListener("mousedown", onDown);
   }, [open]);
 
-  // Apply ambient state on mount + whenever it changes.
-  useEffect(() => {
-    if (settings.ambient) startAmbient();
-    else stopAmbient();
-    return () => stopAmbient();
-    // We only want this to react to the boolean.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.ambient]);
-
-  const toggleAmbient = () => {
-    updateSettings({ ambient: !settings.ambient });
-  };
   const toggleChime = () => {
     updateSettings({ chime: !settings.chime });
     if (!settings.chime) playChime("soft");
@@ -60,12 +48,6 @@ export function SettingsPanel() {
             {t("settings.title")}
           </div>
 
-          <Row
-            label={t("settings.ambient.label")}
-            sub={t("settings.ambient.sub")}
-            on={settings.ambient}
-            onToggle={toggleAmbient}
-          />
           <Row
             label={t("settings.chime.label")}
             sub={t("settings.chime.sub")}

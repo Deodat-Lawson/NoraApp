@@ -242,7 +242,7 @@ function TakeQuiz({ about, taker }: { about: Author; taker: Author }) {
 
   const allAnswered = session.every((q) => picks[q.id] != null);
 
-  const submit = () => {
+  const submit = async () => {
     const items = session.map((q) => ({
       questionId: q.id,
       prompt: q.prompt,
@@ -251,7 +251,7 @@ function TakeQuiz({ about, taker }: { about: Author; taker: Author }) {
       pickedIndex: picks[q.id],
     }));
     const score = items.filter((i) => i.pickedIndex === i.correctIndex).length;
-    const attempt = addQuizAttempt({ about, taker, items, score });
+    const attempt = await addQuizAttempt({ about, taker, items, score });
     setSubmitted(attempt);
   };
 

@@ -1,26 +1,52 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Nunito, Caveat } from "next/font/google";
+import {
+  Cormorant_Garamond,
+  EB_Garamond,
+  Parisienne,
+  Petit_Formal_Script,
+  Noto_Serif_SC,
+} from "next/font/google";
 import { config } from "@/lib/config";
-import { ConstellationNav } from "@/components/ConstellationNav";
+import { BackgroundMusic } from "@/components/BackgroundMusic";
 import { GrowingStar } from "@/components/GrowingStar";
 import { IdentityBadge } from "@/components/IdentityBadge";
 import { IdentityGate } from "@/components/IdentityGate";
+import { LiveSync } from "@/components/LiveSync";
+import { MigrateLocalToServer } from "@/components/MigrateLocalToServer";
 import { MilestoneToast } from "@/components/MilestoneToast";
+import { SkyChrome } from "@/components/SkyChrome";
 import "./globals.css";
 
-const fraunces = Fraunces({
+const display = Cormorant_Garamond({
   subsets: ["latin"],
-  variable: "--font-fraunces",
+  variable: "--font-display",
+  weight: ["300", "400", "500", "600", "700"],
+  style: ["normal", "italic"],
   display: "swap",
 });
-const nunito = Nunito({
+const body = EB_Garamond({
   subsets: ["latin"],
-  variable: "--font-nunito",
+  variable: "--font-body",
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
   display: "swap",
 });
-const caveat = Caveat({
+const script = Parisienne({
   subsets: ["latin"],
-  variable: "--font-caveat",
+  variable: "--font-script",
+  weight: ["400"],
+  display: "swap",
+});
+const hand = Petit_Formal_Script({
+  subsets: ["latin"],
+  variable: "--font-hand",
+  weight: ["400"],
+  display: "swap",
+});
+const cn = Noto_Serif_SC({
+  subsets: ["latin"],
+  variable: "--font-cn",
+  weight: ["300", "400", "500", "600", "700"],
   display: "swap",
 });
 
@@ -35,7 +61,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#1B1438",
+  themeColor: "#14112e",
 };
 
 export default function RootLayout({
@@ -44,10 +70,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${nunito.variable} ${caveat.variable}`}>
+    <html
+      lang="en"
+      className={`${display.variable} ${body.variable} ${script.variable} ${hand.variable} ${cn.variable}`}
+    >
       <body>
-        <ConstellationNav />
+        <div className="sky-bg" aria-hidden />
+        <div className="grain" aria-hidden />
+        <LiveSync />
+        <MigrateLocalToServer />
+        <SkyChrome />
         <IdentityBadge />
+        <BackgroundMusic />
         {children}
         <GrowingStar />
         <MilestoneToast />

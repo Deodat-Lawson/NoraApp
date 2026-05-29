@@ -1,24 +1,47 @@
 "use client";
 
-// A tiny client-side store backed by localStorage. Single source of truth for
-// everything tied to the two of you: notes, daily answers, journal, streak.
+// Client-side store. The DATABASE is the source of truth — every read is a
+// projection of /api/state (cached + revalidated by SWR), every write is a
+// POST/PATCH/DELETE against an /api/* route followed by a revalidation.
 //
-// This is the obvious place to swap in Supabase later — every read/write
-// already flows through these helpers. For now both people on a shared device
-// see the same data; when Timothy adds a backend the API shape stays.
+// Local mirrors:
+//   - "uos:author" in localStorage — which partner is using this device.
+//     Purely client-side; the server doesn't care about identity beyond
+//     accepting it as the x-author header on writes.
+//   - "uos:snapshot:v1" in localStorage — the most recent snapshot returned
+//     by SWR, kept so the first paint after a reload isn't empty while the
+//     fetcher is in flight. Never mutated except via SWR's onSuccess.
+//
+// Everything else (notes, memories, streak, settings, …) lives in Postgres.
 
 import { useEffect, useState } from "react";
+import useSWR, { mutate as globalMutate } from "swr";
 import { config } from "./config";
+import { apiDelete, apiPatch, apiPost } from "./api";
 
 export type Author = "you" | "her";
+
+export type LetterPhoto = {
+  id: string;
+  // base64 data URL for an attached photo (downscaled client-side).
+  dataUrl?: string;
+  // Optional caption shown beneath the polaroid.
+  caption?: string;
+  // Fallback placeholder kind if no dataUrl was attached.
+  placeholder?: string;
+};
 
 export type Note = {
   id: string;
   author: Author;
   body: string;
   kind: "note" | "letter";
-  createdAt: number; // ms epoch
-  unsealAt: number | null; // ms epoch, null = unsealed immediately
+  createdAt: number;
+  unsealAt: number | null;
+  // Optional metadata for the redesigned Letters room.
+  title?: string;
+  place?: string;
+  photos?: LetterPhoto[];
 };
 
 export type Reason = {
@@ -35,11 +58,7 @@ export type Answer = {
 };
 
 export type DailyAnswers = {
-  // ISO date (YYYY-MM-DD) keyed
-  [date: string]: {
-    you?: Answer;
-    her?: Answer;
-  };
+  [date: string]: { you?: Answer; her?: Answer };
 };
 
 export type JournalEntry = {
@@ -53,15 +72,10 @@ export type Memory = {
   id: string;
   author: Author;
   title: string;
-  // YYYY-MM-DD — the date the memory happened (not the date it was added).
   date: string;
   caption: string;
-  // base64 data URL after client-side resize. Optional — captionless memories
-  // and photoless memories are both fine.
   photoDataUrl?: string;
   createdAt: number;
-  // Set to true if this memory was minted by completing a dream from Someday.
-  // Used only for the star colour in the constellation view.
   fromDream?: boolean;
 };
 
@@ -72,7 +86,6 @@ export type Wish = {
   author: Author;
   kind: WishKind;
   title: string;
-  // Reunions sometimes have a specific date; dreams and tiny wishes usually don't.
   when?: string;
   note?: string;
   completed: boolean;
@@ -80,11 +93,8 @@ export type Wish = {
   createdAt: number;
 };
 
-// ── Playground — Quiz ──────────────────────────────────────────────────────
-
 export type QuizQuestion = {
   id: string;
-  // The person the question is about. Their partner is the one who takes it.
   about: Author;
   prompt: string;
   options: string[];
@@ -94,9 +104,6 @@ export type QuizQuestion = {
 
 export type QuizAttempt = {
   id: string;
-  // Snapshot of question ids in the order they were taken, with what the taker picked.
-  // We embed the prompt + options so old attempts still read cleanly if the
-  // questions are later edited.
   about: Author;
   taker: Author;
   items: {
@@ -106,36 +113,27 @@ export type QuizAttempt = {
     correctIndex: number;
     pickedIndex: number;
   }[];
-  score: number; // 0..items.length
+  score: number;
   takenAt: number;
 };
 
-// ── Playground — Date Jar ──────────────────────────────────────────────────
-
 export type DateIdea = {
   id: string;
-  // "seed" for built-in ideas (so we can tell user-added apart).
   author: Author | "seed";
   body: string;
-  // The last time we landed on this in the wheel, if ever — useful for
-  // avoiding repeats.
   lastLandedAt?: number;
 };
-
-// ── Playground — Coupons ───────────────────────────────────────────────────
 
 export type Coupon = {
   id: string;
   from: Author;
   title: string;
   description?: string;
-  expiresOn?: string; // YYYY-MM-DD
+  expiresOn?: string;
   redeemed: boolean;
   redeemedAt?: number;
   createdAt: number;
 };
-
-// ── Time Capsules ──────────────────────────────────────────────────────────
 
 export type CapsuleContribution = {
   author: Author;
@@ -146,56 +144,34 @@ export type CapsuleContribution = {
 export type Capsule = {
   id: string;
   title: string;
-  // Solo capsules have one author. Duets have both — both must contribute
-  // before the capsule can be sealed.
   authors: Author[];
   contributions: CapsuleContribution[];
-  // ms epoch — the capsule cannot be opened before this moment.
   unlockAt: number;
-  // null until the capsule is sealed. Once sealed, contributions are locked.
   sealedAt: number | null;
-  // null until opened for the first time. Used to gate the open animation.
   openedAt: number | null;
   createdAt: number;
 };
 
-// ── Settings (sound, etc.) ─────────────────────────────────────────────────
-
 export type Settings = {
   ambient: boolean;
   chime: boolean;
-  // Highest milestone we've already celebrated, so toasts don't replay.
   milestoneShown: number;
-  // UI language. Defaults to English; Nora can switch the site to 中文.
   language: "en" | "zh";
 };
 
-// Settings are per-author so Timothy can't change Nora's preferences (and
-// vice versa). On a shared device, switching identity switches the language,
-// sound prefs, etc. — the way Nora would expect her own account to behave.
 export type SettingsByAuthor = {
   you: Settings;
   her: Settings;
 };
 
-// ── Mood ──────────────────────────────────────────────────────────────────
-// Each person picks their own mood each day. Stored per-author so neither can
-// edit the other's. Reads on the dashboard show *both* moods (so you can see
-// how she's doing), but only the owner can change theirs.
-
 export type MoodEntry = { id: string; at: number };
 
 export type Moods = {
-  // ISO date (YYYY-MM-DD) keyed
   [date: string]: {
     you?: MoodEntry;
     her?: MoodEntry;
   };
 };
-
-// ── Playground — Scratch Cards ─────────────────────────────────────────────
-// We store *which* compliments have been scratched and by whom so the same
-// surprise doesn't come up twice in a row.
 
 export type ScratchRecord = {
   id: string;
@@ -205,66 +181,145 @@ export type ScratchRecord = {
 };
 
 export type StreakState = {
-  // The last date (YYYY-MM-DD) on which either of you did something.
   lastActiveDate: string | null;
-  // Running streak length in days.
   streak: number;
-  // Total days the star has been tended.
   totalDays: number;
 };
-
-// ── Daily check-ins ────────────────────────────────────────────────────────
-// Each day, both partners can tap "I'm under the sky today". When both tap,
-// the day "syncs" and a sync streak advances. The surprise of the day is also
-// gated on the check-in — opening it counts as your check-in.
 
 export type Checkin = { at: number };
 
 export type DailyCheckins = {
-  // ISO date YYYY-MM-DD
   [date: string]: {
     you?: Checkin;
     her?: Checkin;
-    // The kind of spark revealed that day, frozen at first open so we keep an
-    // accurate archive even if the bank later changes.
     sparkSeen?: { kind: string; body: string; at: number };
   };
 };
 
 export type SyncState = {
-  // Last day (YYYY-MM-DD) where BOTH checked in.
   lastSyncDate: string | null;
-  // Consecutive days both showed up.
   syncStreak: number;
-  // Total sync days, ever.
   totalSyncs: number;
 };
 
+// ── Snapshot ───────────────────────────────────────────────────────────────
+
+type Snapshot = {
+  notes: Note[];
+  reasons: Reason[];
+  answers: DailyAnswers;
+  journal: JournalEntry[];
+  memories: Memory[];
+  wishes: Wish[];
+  quizQuestions: QuizQuestion[];
+  quizAttempts: QuizAttempt[];
+  dateIdeas: DateIdea[];
+  coupons: Coupon[];
+  scratches: ScratchRecord[];
+  capsules: Capsule[];
+  checkins: DailyCheckins;
+  moods: Moods;
+  settings: SettingsByAuthor;
+  streak: StreakState;
+  syncState: SyncState;
+};
+
+const EMPTY_SNAPSHOT: Snapshot = {
+  notes: [],
+  reasons: [],
+  answers: {},
+  journal: [],
+  memories: [],
+  wishes: [],
+  quizQuestions: [],
+  quizAttempts: [],
+  dateIdeas: [],
+  coupons: [],
+  scratches: [],
+  capsules: [],
+  checkins: {},
+  moods: {},
+  settings: {
+    you: { ambient: true, chime: false, milestoneShown: 0, language: "en" },
+    her: { ambient: true, chime: false, milestoneShown: 0, language: "zh" },
+  },
+  streak: { lastActiveDate: null, streak: 0, totalDays: 0 },
+  syncState: { lastSyncDate: null, syncStreak: 0, totalSyncs: 0 },
+};
+
+const SNAPSHOT_KEY = "/api/state";
+const SNAPSHOT_CACHE_LS = "uos:snapshot:v1";
+
+const fetcher = async (url: string): Promise<Snapshot> => {
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error(`fetch ${url} failed: ${res.status}`);
+  const data = (await res.json()) as Snapshot;
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(SNAPSHOT_CACHE_LS, JSON.stringify(data));
+    }
+  } catch {}
+  return data;
+};
+
+function readCachedSnapshot(): Snapshot | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = window.localStorage.getItem(SNAPSHOT_CACHE_LS);
+    if (!raw) return undefined;
+    return { ...EMPTY_SNAPSHOT, ...(JSON.parse(raw) as Snapshot) };
+  } catch {
+    return undefined;
+  }
+}
+
+function useSnapshot(): Snapshot {
+  const { data } = useSWR<Snapshot>(SNAPSHOT_KEY, fetcher, {
+    fallbackData: readCachedSnapshot(),
+    revalidateOnFocus: true,
+    revalidateOnReconnect: true,
+    dedupingInterval: 500,
+  });
+  return data ?? EMPTY_SNAPSHOT;
+}
+
+// Optimistically patch the cached snapshot, fire the request, then refetch.
+// On failure SWR rolls back to the previous data.
+async function withOptimistic(
+  patch: (s: Snapshot) => Snapshot,
+  request: () => Promise<unknown>
+) {
+  await globalMutate(
+    SNAPSHOT_KEY,
+    async (current: Snapshot | undefined) => {
+      const base = current ?? EMPTY_SNAPSHOT;
+      await request();
+      const res = await fetch(SNAPSHOT_KEY, { headers: { Accept: "application/json" } });
+      if (res.ok) {
+        const next = (await res.json()) as Snapshot;
+        try {
+          window.localStorage.setItem(SNAPSHOT_CACHE_LS, JSON.stringify(next));
+        } catch {}
+        return next;
+      }
+      return base;
+    },
+    {
+      optimisticData: (current: Snapshot | undefined) =>
+        patch(current ?? EMPTY_SNAPSHOT),
+      rollbackOnError: true,
+      revalidate: false,
+    }
+  );
+}
+
+export function revalidateSnapshot() {
+  return globalMutate(SNAPSHOT_KEY);
+}
+
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-const KEYS = {
-  author: "uos:author",
-  notes: "uos:notes",
-  reasons: "uos:reasons",
-  answers: "uos:answers",
-  journal: "uos:journal",
-  streak: "uos:streak",
-  memories: "uos:memories",
-  wishes: "uos:wishes",
-  quizQuestions: "uos:quiz-questions",
-  quizAttempts: "uos:quiz-attempts",
-  dateIdeas: "uos:date-ideas",
-  coupons: "uos:coupons",
-  scratches: "uos:scratches",
-  capsules: "uos:capsules",
-  settings: "uos:settings",
-  checkins: "uos:checkins",
-  sync: "uos:sync",
-  moods: "uos:moods",
-} as const;
-
 export function todayISO(now: Date = new Date()): string {
-  // Use local date for "today" — relationships live in their own time, not UTC.
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
@@ -275,124 +330,85 @@ export function authorName(a: Author): string {
   return a === "you" ? config.you.name : config.her.name;
 }
 
-function readJSON<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") return fallback;
-  const raw = window.localStorage.getItem(key);
-  if (!raw) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
+function tempId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
   }
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
-function writeJSON<T>(key: string, value: T) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(key, JSON.stringify(value));
-  // Notify same-tab listeners (storage event only fires for cross-tab).
-  window.dispatchEvent(new CustomEvent("uos:change", { detail: key }));
-}
+// ── Author (client-side only) ──────────────────────────────────────────────
 
-// Subscribe to store changes (same-tab + cross-tab).
-//
-// Initial render returns `fallback` so the client's first paint matches SSR
-// (where localStorage is unavailable) — otherwise Next.js fails hydration.
-// The real value is loaded in useEffect post-mount.
-function useStoreKey<T>(
-  key: string,
-  fallback: T,
-  customParse?: () => T
-): T {
-  const [value, setValue] = useState<T>(fallback);
-  useEffect(() => {
-    const read = () => (customParse ? customParse() : readJSON(key, fallback));
-    setValue(read());
-    const onChange = (e: Event) => {
-      // Either uos:change (custom) or storage (cross-tab) might fire.
-      const detail = (e as CustomEvent<string>).detail;
-      if (!detail || detail === key) setValue(read());
-    };
-    window.addEventListener("uos:change", onChange);
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === key) setValue(read());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener("uos:change", onChange);
-      window.removeEventListener("storage", onStorage);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return value;
-}
-
-// ── Author (who's using this device right now) ─────────────────────────────
+const AUTHOR_KEY = "uos:author";
 
 export function useAuthor(): [Author, (a: Author) => void] {
-  const [author, setAuthor] = useState<Author>("you");
+  const [author, setAuthor] = useState<Author>("her");
   useEffect(() => {
-    const stored = window.localStorage.getItem(KEYS.author) as Author | null;
+    const stored = window.localStorage.getItem(AUTHOR_KEY) as Author | null;
     if (stored === "you" || stored === "her") setAuthor(stored);
+    const onChange = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail === AUTHOR_KEY) {
+        const v = window.localStorage.getItem(AUTHOR_KEY) as Author | null;
+        if (v === "you" || v === "her") setAuthor(v);
+      }
+    };
+    window.addEventListener("uos:change", onChange);
+    return () => window.removeEventListener("uos:change", onChange);
   }, []);
   const set = (a: Author) => {
     setAuthor(a);
-    window.localStorage.setItem(KEYS.author, a);
-    window.dispatchEvent(new CustomEvent("uos:change", { detail: KEYS.author }));
+    window.localStorage.setItem(AUTHOR_KEY, a);
+    window.dispatchEvent(new CustomEvent("uos:change", { detail: AUTHOR_KEY }));
   };
   return [author, set];
 }
 
-// ── Notes / Whispers ───────────────────────────────────────────────────────
+// ── Notes ──────────────────────────────────────────────────────────────────
 
-export function useNotes() {
-  const notes = useStoreKey<Note[]>(KEYS.notes, []);
-  return notes.sort((a, b) => b.createdAt - a.createdAt);
+export function useNotes(): Note[] {
+  const snap = useSnapshot();
+  return [...snap.notes].sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export function addNote(n: Omit<Note, "id" | "createdAt">): Note {
-  const note: Note = {
-    ...n,
-    id: cryptoRandomId(),
-    createdAt: Date.now(),
-  };
-  const all = readJSON<Note[]>(KEYS.notes, []);
-  writeJSON(KEYS.notes, [note, ...all]);
-  bumpStreak();
+export async function addNote(n: Omit<Note, "id" | "createdAt">): Promise<Note> {
+  const note: Note = { ...n, id: tempId(), createdAt: Date.now() };
+  await withOptimistic(
+    (s) => ({ ...s, notes: [note, ...s.notes] }),
+    () => apiPost("/api/notes", note)
+  );
   return note;
 }
 
-export function deleteNote(id: string) {
-  const all = readJSON<Note[]>(KEYS.notes, []);
-  writeJSON(KEYS.notes, all.filter((n) => n.id !== id));
+export async function deleteNote(id: string) {
+  await withOptimistic(
+    (s) => ({ ...s, notes: s.notes.filter((n) => n.id !== id) }),
+    () => apiDelete(`/api/notes/${id}`)
+  );
 }
 
 export function isSealed(n: Note, now: Date = new Date()): boolean {
   return n.unsealAt != null && n.unsealAt > now.getTime();
 }
 
-// ── Reasons I Love You ─────────────────────────────────────────────────────
+// ── Reasons ────────────────────────────────────────────────────────────────
 
-export function useReasons() {
-  const reasons = useStoreKey<Reason[]>(KEYS.reasons, []);
-  return reasons.sort((a, b) => b.createdAt - a.createdAt);
+export function useReasons(): Reason[] {
+  const snap = useSnapshot();
+  return [...snap.reasons].sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export function addReason(r: Omit<Reason, "id" | "createdAt">): Reason {
-  const reason: Reason = {
-    ...r,
-    id: cryptoRandomId(),
-    createdAt: Date.now(),
-  };
-  const all = readJSON<Reason[]>(KEYS.reasons, []);
-  writeJSON(KEYS.reasons, [reason, ...all]);
-  bumpStreak();
+export async function addReason(r: Omit<Reason, "id" | "createdAt">): Promise<Reason> {
+  const reason: Reason = { ...r, id: tempId(), createdAt: Date.now() };
+  await withOptimistic(
+    (s) => ({ ...s, reasons: [reason, ...s.reasons] }),
+    () => apiPost("/api/reasons", reason)
+  );
   return reason;
 }
 
-// Pick a deterministic "today's reason" so it's the same every render today.
 export function reasonOfTheDay(reasons: Reason[], now: Date = new Date()): Reason | null {
   if (reasons.length === 0) return null;
-  // Seed from local date.
   const key = todayISO(now);
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
@@ -402,168 +418,126 @@ export function reasonOfTheDay(reasons: Reason[], now: Date = new Date()): Reaso
 
 // ── Daily answers ──────────────────────────────────────────────────────────
 
-export function useDailyAnswers() {
-  return useStoreKey<DailyAnswers>(KEYS.answers, {});
+export function useDailyAnswers(): DailyAnswers {
+  return useSnapshot().answers;
 }
 
-export function setDailyAnswer(
-  date: string,
-  author: Author,
-  body: string
-) {
-  const all = readJSON<DailyAnswers>(KEYS.answers, {});
-  const day = all[date] ?? {};
-  day[author] = { author, body, at: Date.now() };
-  all[date] = day;
-  writeJSON(KEYS.answers, all);
-  bumpStreak();
+export async function setDailyAnswer(date: string, author: Author, body: string) {
+  await withOptimistic(
+    (s) => {
+      const next = { ...s.answers };
+      const day = { ...(next[date] ?? {}) };
+      day[author] = { author, body, at: Date.now() };
+      next[date] = day;
+      return { ...s, answers: next };
+    },
+    () => apiPost("/api/answers", { date, author, body })
+  );
 }
 
 // ── Journal ────────────────────────────────────────────────────────────────
 
-export function useJournal() {
-  const entries = useStoreKey<JournalEntry[]>(KEYS.journal, []);
-  return entries.sort((a, b) => b.createdAt - a.createdAt);
+export function useJournal(): JournalEntry[] {
+  const snap = useSnapshot();
+  return [...snap.journal].sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export function addJournalEntry(e: Omit<JournalEntry, "id" | "createdAt">) {
-  const entry: JournalEntry = {
-    ...e,
-    id: cryptoRandomId(),
-    createdAt: Date.now(),
-  };
-  const all = readJSON<JournalEntry[]>(KEYS.journal, []);
-  writeJSON(KEYS.journal, [entry, ...all]);
-  bumpStreak();
+export async function addJournalEntry(e: Omit<JournalEntry, "id" | "createdAt">) {
+  const entry: JournalEntry = { ...e, id: tempId(), createdAt: Date.now() };
+  await withOptimistic(
+    (s) => ({ ...s, journal: [entry, ...s.journal] }),
+    () => apiPost("/api/journal", entry)
+  );
 }
 
-// ── The Growing Star — streak state ────────────────────────────────────────
+// ── Streak ─────────────────────────────────────────────────────────────────
 
-export function useStreak() {
-  return useStoreKey<StreakState>(KEYS.streak, {
-    lastActiveDate: null,
-    streak: 0,
-    totalDays: 0,
-  });
+export function useStreak(): StreakState {
+  return useSnapshot().streak;
 }
 
-// Called on every meaningful action. Bumps the streak if it's a new day,
-// resets if a day was missed.
-export function bumpStreak(now: Date = new Date()) {
-  const today = todayISO(now);
-  const s = readJSON<StreakState>(KEYS.streak, {
-    lastActiveDate: null,
-    streak: 0,
-    totalDays: 0,
-  });
-  if (s.lastActiveDate === today) return; // already counted today
-  // Was yesterday active?
-  const yesterday = todayISO(new Date(now.getTime() - 86_400_000));
-  const next: StreakState = {
-    lastActiveDate: today,
-    streak: s.lastActiveDate === yesterday ? s.streak + 1 : 1,
-    totalDays: s.totalDays + 1,
-  };
-  writeJSON(KEYS.streak, next);
+// Kept for compatibility. The server bumps the streak automatically on every
+// mutation, so this is a no-op for callers that still invoke it.
+export function bumpStreak(_now?: Date) {
+  // intentionally empty
 }
 
-// ── Daily check-ins / sync streak ──────────────────────────────────────────
-
-const EMPTY_SYNC: SyncState = {
-  lastSyncDate: null,
-  syncStreak: 0,
-  totalSyncs: 0,
-};
+// ── Check-ins & sync ───────────────────────────────────────────────────────
 
 export function useCheckins(): DailyCheckins {
-  return useStoreKey<DailyCheckins>(KEYS.checkins, {});
+  return useSnapshot().checkins;
 }
 
 export function useSyncState(): SyncState {
-  return useStoreKey<SyncState>(KEYS.sync, EMPTY_SYNC);
+  return useSnapshot().syncState;
 }
 
-// Stamp today's check-in for one author, advance the sync streak if both are
-// now in. Also bumps the individual streak so the existing Growing Star reacts.
-export function markCheckin(author: Author, now: Date = new Date()) {
-  const today = todayISO(now);
-  const all = readJSON<DailyCheckins>(KEYS.checkins, {});
-  const day = all[today] ?? {};
-  // No-op if already checked in today — keeps the celebration from re-firing.
-  if (day[author]) return;
-  day[author] = { at: now.getTime() };
-  all[today] = day;
-  writeJSON(KEYS.checkins, all);
-  bumpStreak(now);
-
-  // If both partners are now in for today, advance the sync streak. The sync
-  // streak only counts CONSECUTIVE both-in days; one missed sync resets it.
-  if (day.you && day.her) {
-    const s = readJSON<SyncState>(KEYS.sync, EMPTY_SYNC);
-    if (s.lastSyncDate === today) return; // already counted
-    const yesterday = todayISO(new Date(now.getTime() - 86_400_000));
-    const next: SyncState = {
-      lastSyncDate: today,
-      syncStreak: s.lastSyncDate === yesterday ? s.syncStreak + 1 : 1,
-      totalSyncs: s.totalSyncs + 1,
-    };
-    writeJSON(KEYS.sync, next);
-  }
+export async function markCheckin(author: Author, _now?: Date) {
+  const today = todayISO();
+  await withOptimistic(
+    (s) => {
+      if (s.checkins[today]?.[author]) return s;
+      const next = { ...s.checkins };
+      next[today] = { ...(next[today] ?? {}), [author]: { at: Date.now() } };
+      return { ...s, checkins: next };
+    },
+    () => apiPost("/api/checkins", { action: "checkin", author })
+  );
 }
 
-// Freeze the surprise content seen for today so the archive stays stable even
-// if the bank rotates.
-export function recordSparkSeen(
+export async function recordSparkSeen(
   date: string,
-  spark: { kind: string; body: string },
-  now: Date = new Date()
+  spark: { kind: string; body: string }
 ) {
-  const all = readJSON<DailyCheckins>(KEYS.checkins, {});
-  const day = all[date] ?? {};
-  if (day.sparkSeen) return;
-  day.sparkSeen = { ...spark, at: now.getTime() };
-  all[date] = day;
-  writeJSON(KEYS.checkins, all);
+  await withOptimistic(
+    (s) => {
+      const next = { ...s.checkins };
+      const day = { ...(next[date] ?? {}) };
+      if (day.sparkSeen) return s;
+      day.sparkSeen = { ...spark, at: Date.now() };
+      next[date] = day;
+      return { ...s, checkins: next };
+    },
+    () => apiPost("/api/checkins", { action: "spark", date, spark })
+  );
 }
 
 // ── Memories ───────────────────────────────────────────────────────────────
 
 export function useMemories(): Memory[] {
-  const memories = useStoreKey<Memory[]>(KEYS.memories, []);
-  // Newest "date" first — these are sorted by when the moment happened, not
-  // when it was added. Two memories on the same day fall back to createdAt.
-  return [...memories].sort((a, b) => {
+  const snap = useSnapshot();
+  return [...snap.memories].sort((a, b) => {
     if (a.date === b.date) return b.createdAt - a.createdAt;
     return a.date < b.date ? 1 : -1;
   });
 }
 
-export function addMemory(m: Omit<Memory, "id" | "createdAt">): Memory {
-  const memory: Memory = {
-    ...m,
-    id: cryptoRandomId(),
-    createdAt: Date.now(),
-  };
-  const all = readJSON<Memory[]>(KEYS.memories, []);
-  writeJSON(KEYS.memories, [memory, ...all]);
-  bumpStreak();
+export async function addMemory(m: Omit<Memory, "id" | "createdAt">): Promise<Memory> {
+  const memory: Memory = { ...m, id: tempId(), createdAt: Date.now() };
+  await withOptimistic(
+    (s) => ({ ...s, memories: [memory, ...s.memories] }),
+    () => apiPost("/api/memories", memory)
+  );
   return memory;
 }
 
-export function updateMemory(id: string, patch: Partial<Memory>) {
-  const all = readJSON<Memory[]>(KEYS.memories, []);
-  writeJSON(
-    KEYS.memories,
-    all.map((m) => (m.id === id ? { ...m, ...patch } : m))
+export async function updateMemory(id: string, patch: Partial<Memory>) {
+  await withOptimistic(
+    (s) => ({
+      ...s,
+      memories: s.memories.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+    }),
+    () => apiPatch(`/api/memories/${id}`, patch)
   );
 }
 
-export function deleteMemory(id: string) {
-  const all = readJSON<Memory[]>(KEYS.memories, []);
-  writeJSON(KEYS.memories, all.filter((m) => m.id !== id));
+export async function deleteMemory(id: string) {
+  await withOptimistic(
+    (s) => ({ ...s, memories: s.memories.filter((m) => m.id !== id) }),
+    () => apiDelete(`/api/memories/${id}`)
+  );
 }
 
-// "On this day" — memories from a previous year that share month + day.
 export function memoriesOnThisDay(memories: Memory[], now: Date = new Date()): Memory[] {
   const mm = String(now.getMonth() + 1).padStart(2, "0");
   const dd = String(now.getDate()).padStart(2, "0");
@@ -571,230 +545,216 @@ export function memoriesOnThisDay(memories: Memory[], now: Date = new Date()): M
   return memories.filter((m) => m.date.endsWith(todayKey) && m.date !== todayISO(now));
 }
 
-// ── Someday — bucket list ──────────────────────────────────────────────────
+// ── Wishes ─────────────────────────────────────────────────────────────────
 
 export function useWishes(): Wish[] {
-  return useStoreKey<Wish[]>(KEYS.wishes, []);
+  return useSnapshot().wishes;
 }
 
-export function addWish(w: Omit<Wish, "id" | "createdAt" | "completed">): Wish {
-  const wish: Wish = {
-    ...w,
-    id: cryptoRandomId(),
-    completed: false,
-    createdAt: Date.now(),
-  };
-  const all = readJSON<Wish[]>(KEYS.wishes, []);
-  writeJSON(KEYS.wishes, [wish, ...all]);
-  bumpStreak();
+export async function addWish(w: Omit<Wish, "id" | "createdAt" | "completed">): Promise<Wish> {
+  const wish: Wish = { ...w, id: tempId(), completed: false, createdAt: Date.now() };
+  await withOptimistic(
+    (s) => ({ ...s, wishes: [wish, ...s.wishes] }),
+    () => apiPost("/api/wishes", wish)
+  );
   return wish;
 }
 
-export function completeWish(id: string) {
-  const all = readJSON<Wish[]>(KEYS.wishes, []);
-  const wish = all.find((w) => w.id === id);
-  if (!wish || wish.completed) return;
-  writeJSON(
-    KEYS.wishes,
-    all.map((w) =>
-      w.id === id ? { ...w, completed: true, completedAt: Date.now() } : w
-    )
-  );
-  // The brief: completing a dream flows it into Our Constellation as a star.
-  // Reunions and tiny wishes also become stars — every completion is worth one.
-  addMemory({
-    author: wish.author,
-    title: wish.title,
-    date: todayISO(),
-    caption:
-      wish.kind === "reunion"
-        ? "we held each other again."
-        : wish.kind === "dream"
-        ? "a dream we made real."
-        : "a tiny wish, finally checked.",
-    fromDream: true,
-  });
-  bumpStreak();
-}
-
-export function uncompleteWish(id: string) {
-  const all = readJSON<Wish[]>(KEYS.wishes, []);
-  writeJSON(
-    KEYS.wishes,
-    all.map((w) =>
-      w.id === id ? { ...w, completed: false, completedAt: undefined } : w
-    )
+export async function completeWish(id: string) {
+  await withOptimistic(
+    (s) => ({
+      ...s,
+      wishes: s.wishes.map((w) =>
+        w.id === id ? { ...w, completed: true, completedAt: Date.now() } : w
+      ),
+    }),
+    () => apiPatch(`/api/wishes/${id}`, { action: "complete" })
   );
 }
 
-export function deleteWish(id: string) {
-  const all = readJSON<Wish[]>(KEYS.wishes, []);
-  writeJSON(KEYS.wishes, all.filter((w) => w.id !== id));
+export async function uncompleteWish(id: string) {
+  await withOptimistic(
+    (s) => ({
+      ...s,
+      wishes: s.wishes.map((w) =>
+        w.id === id ? { ...w, completed: false, completedAt: undefined } : w
+      ),
+    }),
+    () => apiPatch(`/api/wishes/${id}`, { action: "uncomplete" })
+  );
 }
 
-// ── Playground — Quiz ──────────────────────────────────────────────────────
+export async function deleteWish(id: string) {
+  await withOptimistic(
+    (s) => ({ ...s, wishes: s.wishes.filter((w) => w.id !== id) }),
+    () => apiDelete(`/api/wishes/${id}`)
+  );
+}
+
+// ── Quiz ───────────────────────────────────────────────────────────────────
 
 export function useQuizQuestions(): QuizQuestion[] {
-  const qs = useStoreKey<QuizQuestion[]>(KEYS.quizQuestions, []);
-  return [...qs].sort((a, b) => a.createdAt - b.createdAt);
+  const snap = useSnapshot();
+  return [...snap.quizQuestions].sort((a, b) => a.createdAt - b.createdAt);
 }
 
-export function addQuizQuestion(q: Omit<QuizQuestion, "id" | "createdAt">): QuizQuestion {
-  const question: QuizQuestion = {
-    ...q,
-    id: cryptoRandomId(),
-    createdAt: Date.now(),
-  };
-  const all = readJSON<QuizQuestion[]>(KEYS.quizQuestions, []);
-  writeJSON(KEYS.quizQuestions, [...all, question]);
-  bumpStreak();
+export async function addQuizQuestion(q: Omit<QuizQuestion, "id" | "createdAt">): Promise<QuizQuestion> {
+  const question: QuizQuestion = { ...q, id: tempId(), createdAt: Date.now() };
+  await withOptimistic(
+    (s) => ({ ...s, quizQuestions: [...s.quizQuestions, question] }),
+    () => apiPost("/api/quiz-questions", question)
+  );
   return question;
 }
 
-export function deleteQuizQuestion(id: string) {
-  const all = readJSON<QuizQuestion[]>(KEYS.quizQuestions, []);
-  writeJSON(KEYS.quizQuestions, all.filter((q) => q.id !== id));
-}
-
-export function useQuizAttempts(): QuizAttempt[] {
-  const as = useStoreKey<QuizAttempt[]>(KEYS.quizAttempts, []);
-  return [...as].sort((a, b) => b.takenAt - a.takenAt);
-}
-
-export function addQuizAttempt(a: Omit<QuizAttempt, "id" | "takenAt">): QuizAttempt {
-  const attempt: QuizAttempt = {
-    ...a,
-    id: cryptoRandomId(),
-    takenAt: Date.now(),
-  };
-  const all = readJSON<QuizAttempt[]>(KEYS.quizAttempts, []);
-  writeJSON(KEYS.quizAttempts, [attempt, ...all]);
-  bumpStreak();
-  return attempt;
-}
-
-// ── Playground — Date Jar ──────────────────────────────────────────────────
-
-export function useDateIdeas(seed: string[] = []): DateIdea[] {
-  return useStoreKey<DateIdea[]>(KEYS.dateIdeas, [], () => {
-    const stored = readJSON<DateIdea[]>(KEYS.dateIdeas, []);
-    // On first read, seed any built-in ideas that aren't already present.
-    if (stored.length === 0 && seed.length > 0) {
-      const seeded: DateIdea[] = seed.map((body, i) => ({
-        id: `seed-${i}`,
-        author: "seed",
-        body,
-      }));
-      writeJSON(KEYS.dateIdeas, seeded);
-      return seeded;
-    }
-    return stored;
-  });
-}
-
-export function addDateIdea(body: string, author: Author): DateIdea {
-  const idea: DateIdea = { id: cryptoRandomId(), author, body };
-  const all = readJSON<DateIdea[]>(KEYS.dateIdeas, []);
-  writeJSON(KEYS.dateIdeas, [...all, idea]);
-  bumpStreak();
-  return idea;
-}
-
-export function deleteDateIdea(id: string) {
-  const all = readJSON<DateIdea[]>(KEYS.dateIdeas, []);
-  writeJSON(KEYS.dateIdeas, all.filter((i) => i.id !== id));
-}
-
-export function recordDateLanding(id: string) {
-  const all = readJSON<DateIdea[]>(KEYS.dateIdeas, []);
-  writeJSON(
-    KEYS.dateIdeas,
-    all.map((i) => (i.id === id ? { ...i, lastLandedAt: Date.now() } : i))
+export async function deleteQuizQuestion(id: string) {
+  await withOptimistic(
+    (s) => ({ ...s, quizQuestions: s.quizQuestions.filter((q) => q.id !== id) }),
+    () => apiDelete(`/api/quiz-questions/${id}`)
   );
 }
 
-// ── Playground — Coupons ───────────────────────────────────────────────────
+export function useQuizAttempts(): QuizAttempt[] {
+  const snap = useSnapshot();
+  return [...snap.quizAttempts].sort((a, b) => b.takenAt - a.takenAt);
+}
+
+export async function addQuizAttempt(a: Omit<QuizAttempt, "id" | "takenAt">): Promise<QuizAttempt> {
+  const attempt: QuizAttempt = { ...a, id: tempId(), takenAt: Date.now() };
+  await withOptimistic(
+    (s) => ({ ...s, quizAttempts: [attempt, ...s.quizAttempts] }),
+    () => apiPost("/api/quiz-attempts", attempt)
+  );
+  return attempt;
+}
+
+// ── Date jar ───────────────────────────────────────────────────────────────
+
+export function useDateIdeas(seed: string[] = []): DateIdea[] {
+  const snap = useSnapshot();
+  // First-time seed: if the server has no ideas yet, post the seed list once.
+  // The /api/date-ideas POST with action:"seed" is idempotent (no-op when the
+  // table already has rows).
+  useEffect(() => {
+    if (seed.length === 0) return;
+    if (snap.dateIdeas.length > 0) return;
+    apiPost("/api/date-ideas", { action: "seed", seeds: seed })
+      .then(() => revalidateSnapshot())
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed.length, snap.dateIdeas.length === 0]);
+  return snap.dateIdeas;
+}
+
+export async function addDateIdea(body: string, author: Author): Promise<DateIdea> {
+  const idea: DateIdea = { id: tempId(), author, body };
+  await withOptimistic(
+    (s) => ({ ...s, dateIdeas: [...s.dateIdeas, idea] }),
+    () => apiPost("/api/date-ideas", idea)
+  );
+  return idea;
+}
+
+export async function deleteDateIdea(id: string) {
+  await withOptimistic(
+    (s) => ({ ...s, dateIdeas: s.dateIdeas.filter((i) => i.id !== id) }),
+    () => apiDelete(`/api/date-ideas/${id}`)
+  );
+}
+
+export async function recordDateLanding(id: string) {
+  await withOptimistic(
+    (s) => ({
+      ...s,
+      dateIdeas: s.dateIdeas.map((i) =>
+        i.id === id ? { ...i, lastLandedAt: Date.now() } : i
+      ),
+    }),
+    () => apiPatch(`/api/date-ideas/${id}`, { action: "land" })
+  );
+}
+
+// ── Coupons ────────────────────────────────────────────────────────────────
 
 export function useCoupons(): Coupon[] {
-  const items = useStoreKey<Coupon[]>(KEYS.coupons, []);
-  return [...items].sort((a, b) => {
+  const snap = useSnapshot();
+  return [...snap.coupons].sort((a, b) => {
     if (a.redeemed !== b.redeemed) return a.redeemed ? 1 : -1;
     return b.createdAt - a.createdAt;
   });
 }
 
-export function addCoupon(c: Omit<Coupon, "id" | "createdAt" | "redeemed">): Coupon {
-  const coupon: Coupon = {
-    ...c,
-    id: cryptoRandomId(),
-    redeemed: false,
-    createdAt: Date.now(),
-  };
-  const all = readJSON<Coupon[]>(KEYS.coupons, []);
-  writeJSON(KEYS.coupons, [coupon, ...all]);
-  bumpStreak();
+export async function addCoupon(c: Omit<Coupon, "id" | "createdAt" | "redeemed">): Promise<Coupon> {
+  const coupon: Coupon = { ...c, id: tempId(), redeemed: false, createdAt: Date.now() };
+  await withOptimistic(
+    (s) => ({ ...s, coupons: [coupon, ...s.coupons] }),
+    () => apiPost("/api/coupons", coupon)
+  );
   return coupon;
 }
 
-export function redeemCoupon(id: string) {
-  const all = readJSON<Coupon[]>(KEYS.coupons, []);
-  writeJSON(
-    KEYS.coupons,
-    all.map((c) => (c.id === id ? { ...c, redeemed: true, redeemedAt: Date.now() } : c))
-  );
-  bumpStreak();
-}
-
-export function unredeemCoupon(id: string) {
-  const all = readJSON<Coupon[]>(KEYS.coupons, []);
-  writeJSON(
-    KEYS.coupons,
-    all.map((c) =>
-      c.id === id ? { ...c, redeemed: false, redeemedAt: undefined } : c
-    )
+export async function redeemCoupon(id: string) {
+  await withOptimistic(
+    (s) => ({
+      ...s,
+      coupons: s.coupons.map((c) =>
+        c.id === id ? { ...c, redeemed: true, redeemedAt: Date.now() } : c
+      ),
+    }),
+    () => apiPatch(`/api/coupons/${id}`, { action: "redeem" })
   );
 }
 
-export function deleteCoupon(id: string) {
-  const all = readJSON<Coupon[]>(KEYS.coupons, []);
-  writeJSON(KEYS.coupons, all.filter((c) => c.id !== id));
+export async function unredeemCoupon(id: string) {
+  await withOptimistic(
+    (s) => ({
+      ...s,
+      coupons: s.coupons.map((c) =>
+        c.id === id ? { ...c, redeemed: false, redeemedAt: undefined } : c
+      ),
+    }),
+    () => apiPatch(`/api/coupons/${id}`, { action: "unredeem" })
+  );
 }
 
-// ── Playground — Scratch records ───────────────────────────────────────────
+export async function deleteCoupon(id: string) {
+  await withOptimistic(
+    (s) => ({ ...s, coupons: s.coupons.filter((c) => c.id !== id) }),
+    () => apiDelete(`/api/coupons/${id}`)
+  );
+}
+
+// ── Scratches ──────────────────────────────────────────────────────────────
 
 export function useScratches(): ScratchRecord[] {
-  const items = useStoreKey<ScratchRecord[]>(KEYS.scratches, []);
-  return [...items].sort((a, b) => b.at - a.at);
+  const snap = useSnapshot();
+  return [...snap.scratches].sort((a, b) => b.at - a.at);
 }
 
-export function recordScratch(taker: Author, body: string): ScratchRecord {
-  const rec: ScratchRecord = {
-    id: cryptoRandomId(),
-    taker,
-    body,
-    at: Date.now(),
-  };
-  const all = readJSON<ScratchRecord[]>(KEYS.scratches, []);
-  writeJSON(KEYS.scratches, [rec, ...all].slice(0, 200));
-  bumpStreak();
+export async function recordScratch(taker: Author, body: string): Promise<ScratchRecord> {
+  const rec: ScratchRecord = { id: tempId(), taker, body, at: Date.now() };
+  await withOptimistic(
+    (s) => ({ ...s, scratches: [rec, ...s.scratches].slice(0, 200) }),
+    () => apiPost("/api/scratches", rec)
+  );
   return rec;
 }
 
-// ── Time Capsules ──────────────────────────────────────────────────────────
+// ── Capsules ───────────────────────────────────────────────────────────────
 
 export function useCapsules(): Capsule[] {
-  const items = useStoreKey<Capsule[]>(KEYS.capsules, []);
-  return [...items].sort((a, b) => a.unlockAt - b.unlockAt);
+  const snap = useSnapshot();
+  return [...snap.capsules].sort((a, b) => a.unlockAt - b.unlockAt);
 }
 
-export function addCapsule(c: {
+export async function addCapsule(c: {
   title: string;
   authors: Author[];
   unlockAt: number;
   initialContribution: CapsuleContribution;
-}): Capsule {
+}): Promise<Capsule> {
   const capsule: Capsule = {
-    id: cryptoRandomId(),
+    id: tempId(),
     title: c.title,
     authors: c.authors,
     contributions: [c.initialContribution],
@@ -803,49 +763,58 @@ export function addCapsule(c: {
     openedAt: null,
     createdAt: Date.now(),
   };
-  const all = readJSON<Capsule[]>(KEYS.capsules, []);
-  writeJSON(KEYS.capsules, [capsule, ...all]);
-  bumpStreak();
+  await withOptimistic(
+    (s) => ({ ...s, capsules: [capsule, ...s.capsules] }),
+    () => apiPost("/api/capsules", capsule)
+  );
   return capsule;
 }
 
-export function addContribution(id: string, contribution: CapsuleContribution) {
-  const all = readJSON<Capsule[]>(KEYS.capsules, []);
-  writeJSON(
-    KEYS.capsules,
-    all.map((c) => {
-      if (c.id !== id || c.sealedAt) return c;
-      // Replace any existing contribution from this author rather than duplicating.
-      const without = c.contributions.filter((x) => x.author !== contribution.author);
-      return { ...c, contributions: [...without, contribution] };
-    })
-  );
-  bumpStreak();
-}
-
-export function sealCapsule(id: string) {
-  const all = readJSON<Capsule[]>(KEYS.capsules, []);
-  writeJSON(
-    KEYS.capsules,
-    all.map((c) => (c.id === id && !c.sealedAt ? { ...c, sealedAt: Date.now() } : c))
+export async function addContribution(id: string, contribution: CapsuleContribution) {
+  await withOptimistic(
+    (s) => ({
+      ...s,
+      capsules: s.capsules.map((c) => {
+        if (c.id !== id || c.sealedAt) return c;
+        const without = c.contributions.filter((x) => x.author !== contribution.author);
+        return { ...c, contributions: [...without, contribution] };
+      }),
+    }),
+    () => apiPatch(`/api/capsules/${id}`, { action: "contribute", contribution })
   );
 }
 
-export function openCapsule(id: string) {
-  const all = readJSON<Capsule[]>(KEYS.capsules, []);
-  writeJSON(
-    KEYS.capsules,
-    all.map((c) =>
-      c.id === id && c.sealedAt && c.unlockAt <= Date.now() && !c.openedAt
-        ? { ...c, openedAt: Date.now() }
-        : c
-    )
+export async function sealCapsule(id: string) {
+  await withOptimistic(
+    (s) => ({
+      ...s,
+      capsules: s.capsules.map((c) =>
+        c.id === id && !c.sealedAt ? { ...c, sealedAt: Date.now() } : c
+      ),
+    }),
+    () => apiPatch(`/api/capsules/${id}`, { action: "seal" })
   );
 }
 
-export function deleteCapsule(id: string) {
-  const all = readJSON<Capsule[]>(KEYS.capsules, []);
-  writeJSON(KEYS.capsules, all.filter((c) => c.id !== id));
+export async function openCapsule(id: string) {
+  await withOptimistic(
+    (s) => ({
+      ...s,
+      capsules: s.capsules.map((c) =>
+        c.id === id && c.sealedAt && c.unlockAt <= Date.now() && !c.openedAt
+          ? { ...c, openedAt: Date.now() }
+          : c
+      ),
+    }),
+    () => apiPatch(`/api/capsules/${id}`, { action: "open" })
+  );
+}
+
+export async function deleteCapsule(id: string) {
+  await withOptimistic(
+    (s) => ({ ...s, capsules: s.capsules.filter((c) => c.id !== id) }),
+    () => apiDelete(`/api/capsules/${id}`)
+  );
 }
 
 export function capsuleStatus(c: Capsule, now: Date = new Date()): "drafting" | "sealed" | "unlockable" | "opened" {
@@ -855,7 +824,6 @@ export function capsuleStatus(c: Capsule, now: Date = new Date()): "drafting" | 
   return "sealed";
 }
 
-// True iff this capsule has all required contributions and is ready to seal.
 export function isCapsuleComplete(c: Capsule): boolean {
   return c.authors.every((a) =>
     c.contributions.some((x) => x.author === a && x.body.trim().length > 0)
@@ -864,81 +832,31 @@ export function isCapsuleComplete(c: Capsule): boolean {
 
 // ── Settings ───────────────────────────────────────────────────────────────
 
-const DEFAULT_SETTINGS: Settings = {
-  ambient: false,
-  chime: false,
-  milestoneShown: 0,
-  language: "en",
-};
-
-// Sensible per-author defaults — Nora's defaults to 中文 since she's in Beijing.
-const DEFAULT_SETTINGS_BY_AUTHOR: SettingsByAuthor = {
-  you: { ...DEFAULT_SETTINGS, language: "en" },
-  her: { ...DEFAULT_SETTINGS, language: "zh" },
-};
-
-// Read both authors' settings from storage, migrating from the old flat
-// shape if needed.  Returns a fully-populated object.
-function readSettingsByAuthor(): SettingsByAuthor {
-  if (typeof window === "undefined") return DEFAULT_SETTINGS_BY_AUTHOR;
-  const raw = window.localStorage.getItem(KEYS.settings);
-  if (!raw) return DEFAULT_SETTINGS_BY_AUTHOR;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === "object") {
-      const obj = parsed as Record<string, unknown>;
-      // Migrate the flat shape — what we used before splitting per-author.
-      if (!("you" in obj) && !("her" in obj)) {
-        const flat = obj as Partial<Settings>;
-        const migrated: SettingsByAuthor = {
-          you: { ...DEFAULT_SETTINGS_BY_AUTHOR.you, ...flat },
-          her: { ...DEFAULT_SETTINGS_BY_AUTHOR.her, ...flat, language: "zh" },
-        };
-        window.localStorage.setItem(KEYS.settings, JSON.stringify(migrated));
-        return migrated;
-      }
-      return {
-        you: { ...DEFAULT_SETTINGS_BY_AUTHOR.you, ...((obj.you as Partial<Settings>) ?? {}) },
-        her: { ...DEFAULT_SETTINGS_BY_AUTHOR.her, ...((obj.her as Partial<Settings>) ?? {}) },
-      };
-    }
-  } catch {}
-  return DEFAULT_SETTINGS_BY_AUTHOR;
+export function useAllSettings(): SettingsByAuthor {
+  return useSnapshot().settings;
 }
 
-// All settings (both people). Useful for the SettingsPanel if it ever shows
-// "Nora's settings" too. Most code wants useSettings().
-export function useAllSettings(): SettingsByAuthor {
-  return useStoreKey<SettingsByAuthor>(
-    KEYS.settings,
-    DEFAULT_SETTINGS_BY_AUTHOR,
-    readSettingsByAuthor
+export function useSettings(): Settings {
+  const [author] = useAuthor();
+  return useAllSettings()[author];
+}
+
+export async function updateSettings(patch: Partial<Settings>) {
+  if (typeof window === "undefined") return;
+  const author = (window.localStorage.getItem(AUTHOR_KEY) as Author | null) ?? "you";
+  await withOptimistic(
+    (s) => ({
+      ...s,
+      settings: {
+        ...s.settings,
+        [author]: { ...s.settings[author], ...patch },
+      },
+    }),
+    () => apiPatch("/api/settings", { author, patch })
   );
 }
 
-// Settings for the *currently active* identity. Switching identity switches
-// language, sound preferences, etc. so each person controls their own
-// experience on a shared device.
-export function useSettings(): Settings {
-  const [author] = useAuthor();
-  const all = useAllSettings();
-  return all[author];
-}
-
-// Update the currently active identity's settings — the active author owns
-// the patch. Cannot be used to change the other person's settings.
-export function updateSettings(patch: Partial<Settings>) {
-  if (typeof window === "undefined") return;
-  const author = (window.localStorage.getItem(KEYS.author) as Author | null) ?? "you";
-  const current = readSettingsByAuthor();
-  const next: SettingsByAuthor = {
-    ...current,
-    [author]: { ...current[author], ...patch },
-  };
-  writeJSON(KEYS.settings, next);
-}
-
-// ── Mood (per-author, only owner can change) ───────────────────────────────
+// ── Moods ──────────────────────────────────────────────────────────────────
 
 export const MOODS = [
   { id: "sunny",   emoji: "☀",   en: "sunny",      zh: "晴朗" },
@@ -950,38 +868,36 @@ export const MOODS = [
 ] as const;
 
 export function useMoods(): Moods {
-  return useStoreKey<Moods>(KEYS.moods, {});
+  return useSnapshot().moods;
 }
 
-// Helper: today's mood for a given author. Returns undefined if not set.
 export function moodToday(moods: Moods, owner: Author, now: Date = new Date()): MoodEntry | undefined {
   return moods[todayISO(now)]?.[owner];
 }
 
-export function setMoodToday(owner: Author, id: string) {
-  const all = readJSON<Moods>(KEYS.moods, {});
-  const date = todayISO();
-  const day = all[date] ?? {};
-  day[owner] = { id, at: Date.now() };
-  all[date] = day;
-  writeJSON(KEYS.moods, all);
-  bumpStreak();
+export async function setMoodToday(owner: Author, id: string) {
+  const today = todayISO();
+  await withOptimistic(
+    (s) => {
+      const next = { ...s.moods };
+      next[today] = { ...(next[today] ?? {}), [owner]: { id, at: Date.now() } };
+      return { ...s, moods: next };
+    },
+    () => apiPost("/api/moods", { action: "set", author: owner, moodId: id })
+  );
 }
 
-export function clearMoodToday(owner: Author) {
-  const all = readJSON<Moods>(KEYS.moods, {});
-  const date = todayISO();
-  const day = all[date];
-  if (!day) return;
-  delete day[owner];
-  if (Object.keys(day).length === 0) delete all[date];
-  else all[date] = day;
-  writeJSON(KEYS.moods, all);
-}
-
-function cryptoRandomId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+export async function clearMoodToday(owner: Author) {
+  const today = todayISO();
+  await withOptimistic(
+    (s) => {
+      const next = { ...s.moods };
+      const day = { ...(next[today] ?? {}) };
+      delete day[owner];
+      if (Object.keys(day).length === 0) delete next[today];
+      else next[today] = day;
+      return { ...s, moods: next };
+    },
+    () => apiPost("/api/moods", { action: "clear", author: owner })
+  );
 }

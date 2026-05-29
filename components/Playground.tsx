@@ -12,9 +12,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/lib/i18n";
 import { readLatest } from "@/lib/sync";
+import { RoomShell } from "./RoomShell";
 import {
+  todayISO,
   useAuthor,
   useCoupons,
+  useDailyAnswers,
   useDateIdeas,
   useQuizAttempts,
   useQuizQuestions,
@@ -23,6 +26,7 @@ import {
 } from "@/lib/store";
 import { ConstellationConnect } from "./play/ConstellationConnect";
 import { Coupons } from "./play/Coupons";
+import { DailyQuestion } from "./play/DailyQuestion";
 import { DateJar } from "./play/DateJar";
 import { Quiz } from "./play/Quiz";
 import { ScratchCardRoom } from "./play/ScratchCard";
@@ -38,6 +42,7 @@ type Game =
   | "starminer"
   | "twotruths"
   | "quiz"
+  | "daily"
   | "jar"
   | "coupons"
   | "scratch";
@@ -59,6 +64,7 @@ const TILES: Tile[] = [
   { id: "starminer",  i18n: "play.game.starminer",  symbol: "⛏", group: "live", live: true, accent: "#F2C75C" },
   { id: "connect",    i18n: "play.game.connect",    symbol: "✷", group: "live", live: true, accent: "#F2C75C" },
   { id: "tictactoe",  i18n: "play.game.tictactoe",  symbol: "✕", group: "live", live: true, accent: "#C9B8E8" },
+  { id: "daily",      i18n: "play.game.daily",      symbol: "✺", group: "async",            accent: "#FFD3A5" },
   { id: "twotruths",  i18n: "play.game.twotruths",  symbol: "✶", group: "async",            accent: "#F4A7B9" },
   { id: "quiz",       i18n: "play.game.quiz",       symbol: "?", group: "async",            accent: "#C9B8E8" },
   { id: "jar",        i18n: "play.game.jar",        symbol: "✶", group: "async",            accent: "#FFD3A5" },
@@ -73,30 +79,34 @@ export function Playground() {
 
   if (!mounted) {
     return (
-      <main className="min-h-screen sky-canvas flex items-center justify-center">
-        <p className="font-hand text-cream/70 text-xl">playground...</p>
+      <main className="min-h-screen flex items-center justify-center">
+        <p className="script text-2xl" style={{ color: "var(--paper-light)" }}>
+          playground…
+        </p>
+      </main>
+    );
+  }
+
+  if (open) {
+    return (
+      <main className="relative min-h-screen pt-2 pb-28 px-4 sm:px-6">
+        <div className="mx-auto max-w-6xl">
+          <GameView game={open} onBack={() => setOpen(null)} />
+        </div>
       </main>
     );
   }
 
   return (
-    <main className="relative min-h-screen pt-24 pb-28 px-4 sm:px-6">
-      <div
-        className="absolute inset-0 -z-10"
-        style={{
-          background:
-            "linear-gradient(to bottom, #0a0820 0%, #1B1438 60%, #3A2E6E 100%)",
-        }}
-      />
-
-      <div className="mx-auto max-w-6xl">
-        {open ? (
-          <GameView game={open} onBack={() => setOpen(null)} />
-        ) : (
-          <Dashboard onOpen={setOpen} />
-        )}
-      </div>
-    </main>
+    <RoomShell
+      roomNumber="03"
+      eyebrow={{ en: "your move, then mine", zh: "你走一步，我走一步" }}
+      title={{ en: "Slow Games", zh: "慢慢游戏" }}
+      invitation={{ en: "your move", zh: "该你了" }}
+      maxWidth={1200}
+    >
+      <Dashboard onOpen={setOpen} />
+    </RoomShell>
   );
 }
 
@@ -144,15 +154,18 @@ function Dashboard({ onOpen }: { onOpen: (g: Game) => void }) {
 
   return (
     <>
-      <header className="text-center mb-10 animate-fade-in">
-        <div className="text-gold/90 text-sm mb-3">✦ ✶ ✦</div>
-        <h1 className="font-serif text-4xl md:text-5xl text-cream">
-          {t("play.title")}
-        </h1>
-        <p className="mt-3 font-serif italic text-cream/70 max-w-md mx-auto">
-          {t("play.subtitle")}
-        </p>
-      </header>
+      <p
+        className="text-center mb-10"
+        style={{
+          fontFamily: "var(--display)",
+          fontStyle: "italic",
+          color: "#f7ecd2cc",
+          maxWidth: 520,
+          margin: "0 auto 40px",
+        }}
+      >
+        {t("play.subtitle")}
+      </p>
 
       {featured && (
         <FeaturedCard
@@ -526,6 +539,7 @@ function GameView({ game, onBack }: { game: Game; onBack: () => void }) {
         {game === "tictactoe" && <TicTacToe />}
         {game === "twotruths" && <TwoTruths />}
         {game === "quiz" && <Quiz />}
+        {game === "daily" && <DailyQuestion />}
         {game === "jar" && <DateJar />}
         {game === "coupons" && <Coupons />}
         {game === "scratch" && <ScratchCardRoom />}
@@ -574,6 +588,7 @@ function useAllStatuses(author: Author): Record<Game, GameStatus> {
   const attempts = useQuizAttempts();
   const ideas = useDateIdeas();
   const scratches = useScratches();
+  const dailyAnswers = useDailyAnswers();
   const partner: Author = author === "you" ? "her" : "you";
 
   return useMemo<Record<Game, GameStatus>>(() => {
@@ -584,13 +599,14 @@ function useAllStatuses(author: Author): Record<Game, GameStatus> {
       tictactoe: ticTacToeStatus(author),
       twotruths: twoTruthsStatus(author),
       quiz: quizStatus(questions, attempts, author, partner),
+      daily: dailyQuestionStatus(dailyAnswers, author, partner),
       jar: jarStatus(ideas),
       coupons: couponsStatus(coupons, author, partner),
       scratch: scratchStatus(scratches),
     };
   // attempts/coupons/etc. cover the rerender for those games; the tick covers live ones.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [author, partner, coupons, questions, attempts, ideas, scratches]);
+  }, [author, partner, coupons, questions, attempts, ideas, scratches, dailyAnswers]);
 }
 
 // ── Live channel status helpers ────────────────────────────────────────────
@@ -900,6 +916,39 @@ function starMinerStatus(author: Author): GameStatus {
     return { state: "fresh", detail: "first round is on the house" };
   }
   return { state: "idle", detail: tally };
+}
+
+function dailyQuestionStatus(
+  answers: Record<string, { you?: { at: number }; her?: { at: number } }>,
+  author: Author,
+  partner: Author
+): GameStatus {
+  const today = todayISO();
+  const todayAnswers = answers[today] ?? {};
+  const mine = todayAnswers[author];
+  const theirs = todayAnswers[partner];
+  if (!mine && !theirs) {
+    return { state: "fresh", detail: "today's question is up" };
+  }
+  if (!mine) {
+    return {
+      state: "your-turn",
+      detail: "they answered — your turn",
+      lastActivity: theirs?.at,
+    };
+  }
+  if (!theirs) {
+    return {
+      state: "their-turn",
+      detail: "waiting on their answer",
+      lastActivity: mine.at,
+    };
+  }
+  return {
+    state: "in-progress",
+    detail: "both answered today",
+    lastActivity: Math.max(mine.at, theirs.at),
+  };
 }
 
 function scratchStatus(scratches: Array<{ at: number }>): GameStatus {

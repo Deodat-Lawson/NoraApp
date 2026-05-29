@@ -1,7 +1,24 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+// Star-Map · Room 02
+//
+// Full-bleed constellation per the design handoff: a dark canvas filled with
+// micro-stars, the named memories laid out as bright stars connected by faint
+// dashed lines (chronological neighbors). A small editorial title plate sits
+// top-left, a "hang a new star" button bottom-right. Tapping a star opens a
+// paper modal with the photo, date, title, and caption.
+
+import {
+  FormEvent,
+  ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useLang } from "@/lib/i18n";
+import { readAndResize } from "@/lib/photo";
+import { Fireflies, SkyMoon, Star, StarField } from "./sky-pieces";
 import {
   addMemory,
   authorName,
@@ -13,369 +30,541 @@ import {
   useMemories,
   type Memory,
 } from "@/lib/store";
-import { readAndResize } from "@/lib/photo";
 
-const MemoryConstellation = dynamic(
-  () =>
-    import("./three/MemoryConstellation").then((m) => m.MemoryConstellation),
-  { ssr: false, loading: () => <div style={{ height: 520 }} /> }
-);
+// ─── Position cache ────────────────────────────────────────────────────────
+// Each memory needs a stable (x, y) on the canvas. Hash the id into the inner
+// 8–88% box so stars never touch the edges or the title plate.
 
-type View = "timeline" | "constellation";
+type Pos = { x: number; y: number; size: number };
+
+function hash(s: string, seed = 0): number {
+  let h = seed | 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+function positionFor(id: string): Pos {
+  const h1 = hash(id, 7);
+  const h2 = hash(id, 41);
+  const h3 = hash(id, 173);
+  return {
+    x: 10 + (h1 % 1000) / 1000 * 80,
+    y: 14 + (h2 % 1000) / 1000 * 72,
+    size: 12 + (h3 % 10) + 2,
+  };
+}
+
+// ─── Page ──────────────────────────────────────────────────────────────────
 
 export function Memories() {
   const [mounted, setMounted] = useState(false);
-  const [view, setView] = useState<View>("timeline");
-  const [selected, setSelected] = useState<Memory | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const lang = useLang();
+  const memories = useMemories();
 
   useEffect(() => setMounted(true), []);
 
+  // Layout each memory once we know the list.
+  const placed = useMemo(
+    () => memories.map((m) => ({ memory: m, pos: positionFor(m.id) })),
+    [memories]
+  );
+
+  // Connection lines: each memory joined to its chronological neighbor, plus a
+  // couple of long-range threads so the sky has the feel of a constellation
+  // rather than a single zig-zag.
+  const lines = useMemo(() => {
+    const byDate = [...placed].sort((a, b) =>
+      a.memory.date < b.memory.date ? -1 : 1
+    );
+    const result: [Pos, Pos][] = [];
+    for (let i = 0; i < byDate.length - 1; i++) {
+      result.push([byDate[i].pos, byDate[i + 1].pos]);
+    }
+    // Long-range threads: connect every 3rd to every 6th if available.
+    for (let i = 0; i + 5 < byDate.length; i += 3) {
+      result.push([byDate[i].pos, byDate[i + 5].pos]);
+    }
+    return result;
+  }, [placed]);
+
+  const open = placed.find((p) => p.memory.id === openId)?.memory ?? null;
+
   if (!mounted) {
     return (
-      <main className="min-h-screen sky-canvas flex items-center justify-center">
-        <p className="font-hand text-cream/70 text-xl">our constellation...</p>
+      <main className="min-h-screen flex items-center justify-center">
+        <p className="script text-2xl" style={{ color: "var(--paper-light)" }}>
+          our constellation…
+        </p>
       </main>
     );
   }
 
   return (
-    <main className="relative min-h-screen pt-24 pb-28 px-4 sm:px-6">
+    <>
+      {/* Full-bleed constellation canvas. Sits behind chrome; topbar covers the top strip. */}
       <div
-        className="absolute inset-0 -z-10"
+        aria-hidden={false}
         style={{
-          background:
-            "linear-gradient(to bottom, #0a0820 0%, #1B1438 60%, #3A2E6E 100%)",
+          position: "fixed",
+          inset: 0,
+          zIndex: 0,
+          background: `
+            radial-gradient(ellipse 60% 50% at 50% 35%, #3d2553 0%, transparent 60%),
+            radial-gradient(ellipse 80% 60% at 50% 100%, #1c1a3e 0%, #0c0a22 80%),
+            #08071a`,
         }}
-      />
+      >
+        <StarField count={180} seed={11} />
 
-      <div className="mx-auto max-w-5xl">
-        <header className="text-center mb-8 sm:mb-10 animate-fade-in">
-          <div className="text-gold/90 text-sm mb-3">✦ ✶ ✦</div>
-          <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-cream">
-            Our Constellation
-          </h1>
-          <p className="mt-3 font-serif italic text-cream/70 max-w-md mx-auto text-sm sm:text-base">
-            every memory you save becomes a star. drift around your sky, or
-            scroll the timeline below.
-          </p>
-        </header>
+        <svg
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            pointerEvents: "none",
+          }}
+          aria-hidden
+        >
+          {lines.map(([a, b], i) => (
+            <line
+              key={i}
+              x1={`${a.x}%`}
+              y1={`${a.y}%`}
+              x2={`${b.x}%`}
+              y2={`${b.y}%`}
+              stroke="#f3c59455"
+              strokeWidth="0.8"
+              strokeDasharray="1 3"
+            />
+          ))}
+        </svg>
 
-        <ViewToggle view={view} setView={setView} />
+        {placed.map(({ memory, pos }) => (
+          <NamedStar
+            key={memory.id}
+            memory={memory}
+            pos={pos}
+            onClick={() => setOpenId(memory.id)}
+          />
+        ))}
 
-        <OnThisDay onOpen={setSelected} />
+        <div style={{ position: "absolute", top: 80, right: 56, opacity: 0.92, pointerEvents: "none" }}>
+          <SkyMoon size={110} phase={0.65} />
+        </div>
 
-        {view === "constellation" ? (
-          <ConstellationView onSelect={setSelected} />
-        ) : (
-          <TimelineView onOpen={setSelected} />
-        )}
-
-        <MemoryComposer />
+        <Fireflies count={24} seed={91} />
       </div>
 
-      {selected && (
-        <MemoryDetailModal
-          memory={selected}
-          onClose={() => setSelected(null)}
+      {/* Top-left title plate */}
+      <div
+        style={{
+          position: "fixed",
+          top: 84,
+          left: 36,
+          zIndex: 3,
+          color: "#fff5d0",
+          maxWidth: 340,
+          pointerEvents: "none",
+        }}
+      >
+        <div
+          className="small-caps"
+          style={{
+            color: "var(--gold)",
+            letterSpacing: ".3em",
+            textShadow: "0 1px 6px #000c",
+          }}
+        >
+          ✶ &nbsp; {lang === "zh" ? "第 03 间" : "room three"}
+        </div>
+        <h1
+          style={{
+            fontStyle: "italic",
+            fontWeight: 500,
+            marginTop: 10,
+            fontSize: "clamp(38px, 4vw, 56px)",
+            lineHeight: 1,
+            color: "#fff8e2",
+            textShadow: "0 0 30px #f6e4ad44, 0 2px 0 #00000088",
+          }}
+        >
+          {lang === "zh" ? "我们的星图" : "Our star-map"}
+        </h1>
+        <div
+          style={{
+            marginTop: 12,
+            fontFamily: "var(--display)",
+            fontStyle: "italic",
+            fontSize: 16,
+            color: "#f7ecd2cc",
+            lineHeight: 1.5,
+            textShadow: "0 1px 6px #000c",
+          }}
+        >
+          {lang === "zh"
+            ? "每一段记忆,都是一点亮光 — 点一颗星读它"
+            : "every memory, a small bright thing — tap a star to read it"}
+        </div>
+        <div
+          style={{
+            marginTop: 14,
+            fontFamily: "var(--display)",
+            fontSize: 12,
+            letterSpacing: ".18em",
+            textTransform: "uppercase",
+            color: "#f6e4ad99",
+            textShadow: "0 1px 6px #000c",
+          }}
+        >
+          {memories.length}{" "}
+          {lang === "zh" ? "颗星挂着" : memories.length === 1 ? "star hung" : "stars hung"}
+        </div>
+      </div>
+
+      {/* On this day pill — only when there's something */}
+      <OnThisDayPill onOpen={(m) => setOpenId(m.id)} />
+
+      {/* "Hang a new star" button */}
+      <button
+        onClick={() => setAdding(true)}
+        style={{
+          position: "fixed",
+          bottom: 28,
+          right: 28,
+          zIndex: 3,
+          appearance: "none",
+          border: "1px solid #f6e4ad55",
+          cursor: "pointer",
+          padding: "12px 22px 12px 18px",
+          borderRadius: 999,
+          background: "rgba(20, 16, 38, .82)",
+          backdropFilter: "blur(10px) saturate(1.1)",
+          WebkitBackdropFilter: "blur(10px) saturate(1.1)",
+          color: "#fff8e2",
+          fontFamily: "var(--display)",
+          fontStyle: "italic",
+          fontSize: 16,
+          letterSpacing: ".02em",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 10,
+          boxShadow: "0 16px 36px -12px rgba(0,0,0,.7), inset 0 0 0 1px #f6e4ad14",
+        }}
+      >
+        <span style={{ display: "inline-flex", alignItems: "center" }}>
+          <Star size={14} color="#f6e4ad" glow={false} />
+        </span>
+        {lang === "zh" ? "挂一颗新星" : "hang a new star"}
+      </button>
+
+      {placed.length === 0 && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 2,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "#f7ecd299",
+            fontFamily: "var(--display)",
+            fontStyle: "italic",
+            fontSize: 18,
+            textAlign: "center",
+            padding: "0 24px",
+            pointerEvents: "none",
+            textShadow: "0 1px 6px #000c",
+          }}
+        >
+          {lang === "zh"
+            ? "天空还空着 — 挂一颗新星,开始我们的星图"
+            : "the sky is empty — hang the first star to begin"}
+        </div>
+      )}
+
+      {open && (
+        <MemoryModal
+          memory={open}
+          onClose={() => setOpenId(null)}
+          lang={lang}
         />
       )}
-    </main>
+      {adding && (
+        <AddStarModal onCancel={() => setAdding(false)} lang={lang} />
+      )}
+    </>
   );
 }
 
-function ViewToggle({
-  view,
-  setView,
-}: {
-  view: View;
-  setView: (v: View) => void;
-}) {
-  return (
-    <div className="flex justify-center mb-8">
-      <div className="card-surface inline-flex p-1 text-sm">
-        {(["timeline", "constellation"] as const).map((v) => (
-          <button
-            key={v}
-            onClick={() => setView(v)}
-            className={`px-4 py-1.5 rounded-full transition ${
-              view === v
-                ? "bg-rose/15 text-cream"
-                : "text-cream/65 hover:text-cream"
-            }`}
-          >
-            {v}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
+// ─── Star button on the canvas ─────────────────────────────────────────────
 
-function ConstellationView({ onSelect }: { onSelect: (m: Memory) => void }) {
-  const memories = useMemories();
-  return (
-    <div className="mb-12">
-      <MemoryConstellation memories={memories} onSelect={onSelect} height={540} />
-    </div>
-  );
-}
-
-function TimelineView({ onOpen }: { onOpen: (m: Memory) => void }) {
-  const memories = useMemories();
-
-  // Group memories by year for headings. Computed before the early-return so
-  // hook order stays stable.
-  const groups = useMemo(() => {
-    const out = new Map<string, Memory[]>();
-    for (const m of memories) {
-      const year = m.date.slice(0, 4);
-      if (!out.has(year)) out.set(year, []);
-      out.get(year)!.push(m);
-    }
-    return Array.from(out.entries());
-  }, [memories]);
-
-  if (memories.length === 0) {
-    return (
-      <div className="text-center py-16 text-cream/55 font-serif italic">
-        no stars yet — your first memory will be the first light.
-      </div>
-    );
-  }
-
-  return (
-    <div className="mb-12 space-y-12">
-      {groups.map(([year, items]) => (
-        <section key={year}>
-          <div className="flex items-center gap-4 mb-6">
-            <span className="h-px flex-1 bg-gradient-to-r from-transparent to-dusk/60" />
-            <span className="font-serif text-2xl text-cream/90">{year}</span>
-            <span className="h-px flex-1 bg-gradient-to-l from-transparent to-dusk/60" />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {items.map((m) => (
-              <PolaroidCard key={m.id} memory={m} onOpen={onOpen} />
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function PolaroidCard({
+function NamedStar({
   memory,
-  onOpen,
+  pos,
+  onClick,
 }: {
   memory: Memory;
-  onOpen: (m: Memory) => void;
+  pos: Pos;
+  onClick: () => void;
 }) {
-  // Random-but-stable rotation so the wall of polaroids feels handmade.
-  const rotation = useMemo(() => {
-    let h = 0;
-    for (let i = 0; i < memory.id.length; i++) h = (h * 31 + memory.id.charCodeAt(i)) | 0;
-    return ((h % 9) - 4) * 0.5;
-  }, [memory.id]);
-
-  const date = new Date(memory.date + "T00:00:00").toLocaleDateString(
-    undefined,
-    { day: "numeric", month: "long", year: "numeric" }
-  );
-
+  const color = memory.fromDream ? "#f6e4ad" : "#f6ecd0";
   return (
     <button
-      onClick={() => onOpen(memory)}
-      className="group block text-left animate-fade-in"
-      style={{ transform: `rotate(${rotation}deg)` }}
+      onClick={onClick}
+      aria-label={memory.title}
+      style={{
+        position: "absolute",
+        left: `${pos.x}%`,
+        top: `${pos.y}%`,
+        transform: "translate(-50%,-50%)",
+        background: "transparent",
+        border: 0,
+        cursor: "pointer",
+        padding: 6,
+        transition: "transform .2s ease",
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.transform = "translate(-50%,-50%) scale(1.15)";
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.transform = "translate(-50%,-50%) scale(1)";
+      }}
     >
+      <Star size={pos.size} color={color} />
       <div
-        className="bg-cream rounded-sm p-3 pb-10 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.7)] hover:shadow-[0_20px_40px_-12px_rgba(244,167,185,0.4)] transition-shadow"
-        style={{ color: "#1B1438" }}
+        style={{
+          fontFamily: "var(--display)",
+          fontStyle: "italic",
+          color: "#f6ecd0bb",
+          fontSize: 12,
+          marginTop: 6,
+          whiteSpace: "nowrap",
+          textShadow: "0 1px 6px #000c",
+          textAlign: "center",
+        }}
       >
-        {memory.photoDataUrl ? (
-          <img
-            src={memory.photoDataUrl}
-            alt={memory.title}
-            className="w-full aspect-[4/3] object-cover rounded-[2px]"
-          />
-        ) : (
-          <div
-            className="w-full aspect-[4/3] rounded-[2px] flex items-center justify-center"
-            style={{
-              background:
-                memory.fromDream
-                  ? "linear-gradient(135deg, #FFD3A5 0%, #F2C75C 100%)"
-                  : "linear-gradient(135deg, #3A2E6E 0%, #6B5B95 100%)",
-            }}
-          >
-            <span className="text-cream/85 text-3xl">
-              {memory.fromDream ? "✦" : "✶"}
-            </span>
-          </div>
-        )}
-        <div className="mt-3 px-1">
-          <div className="font-hand text-2xl leading-tight">
-            {memory.title}
-          </div>
-          <div className="mt-1 text-xs uppercase tracking-[0.2em] opacity-70">
-            {date} · {authorName(memory.author).toLowerCase()}
-          </div>
-        </div>
+        {memory.title}
       </div>
     </button>
   );
 }
 
-function MemoryDetailModal({
+// ─── On-this-day overlay pill ──────────────────────────────────────────────
+
+function OnThisDayPill({ onOpen }: { onOpen: (m: Memory) => void }) {
+  const memories = useMemories();
+  const lang = useLang();
+  const items = useMemo(() => memoriesOnThisDay(memories), [memories]);
+  if (items.length === 0) return null;
+  const first = items[0];
+  return (
+    <button
+      onClick={() => onOpen(first)}
+      style={{
+        position: "fixed",
+        top: 84,
+        right: 36,
+        zIndex: 3,
+        appearance: "none",
+        border: "1px solid #f6e4ad33",
+        cursor: "pointer",
+        background: "rgba(20, 16, 38, .68)",
+        backdropFilter: "blur(8px)",
+        WebkitBackdropFilter: "blur(8px)",
+        color: "#fff8e2",
+        padding: "10px 16px",
+        borderRadius: 12,
+        textAlign: "right",
+        maxWidth: 260,
+      }}
+    >
+      <div
+        className="small-caps"
+        style={{ color: "var(--gold)", letterSpacing: ".22em" }}
+      >
+        {lang === "zh" ? "这一天" : "on this day"}
+      </div>
+      <div
+        style={{
+          fontFamily: "var(--display)",
+          fontStyle: "italic",
+          fontSize: 15,
+          marginTop: 4,
+          lineHeight: 1.3,
+        }}
+      >
+        {first.title}
+      </div>
+      <div
+        style={{
+          fontSize: 11,
+          letterSpacing: ".18em",
+          textTransform: "uppercase",
+          color: "#f6e4ad99",
+          marginTop: 4,
+        }}
+      >
+        {new Date(first.date + "T00:00:00").getFullYear()}
+      </div>
+    </button>
+  );
+}
+
+// ─── Read modal ────────────────────────────────────────────────────────────
+
+function MemoryModal({
   memory,
   onClose,
+  lang,
 }: {
   memory: Memory;
   onClose: () => void;
+  lang: "en" | "zh";
 }) {
-  // ESC closes.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  const date = new Date(memory.date + "T00:00:00").toLocaleDateString(undefined, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-
+  const date = new Date(memory.date + "T00:00:00").toLocaleDateString(
+    lang === "zh" ? "zh-CN" : "en-US",
+    { weekday: "long", day: "numeric", month: "long", year: "numeric" }
+  );
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
+    <ModalShell onClose={onClose}>
       <div
-        className="absolute inset-0 bg-midnight/85 backdrop-blur-md"
-        aria-hidden
-      />
-      <article
-        className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto card-surface animate-fade-in"
-        onClick={(e) => e.stopPropagation()}
+        className="paper"
+        style={{ maxWidth: 620, margin: "0 auto", padding: "44px 48px 36px" }}
       >
-        {memory.photoDataUrl && (
-          <img
-            src={memory.photoDataUrl}
-            alt={memory.title}
-            className="w-full max-h-[50vh] sm:max-h-[60vh] object-contain bg-midnight"
-          />
-        )}
-        <div className="p-4 sm:p-6">
-          <div className="text-xs uppercase tracking-[0.3em] text-lavender/80">
+        <div style={{ position: "relative", zIndex: 1, textAlign: "center" }}>
+          <div style={{ display: "flex", justifyContent: "center" }}>
+            <Star size={26} color="#b48d3a" glow={false} />
+          </div>
+          <div
+            className="small-caps"
+            style={{ color: "var(--gold-deep)", marginTop: 10 }}
+          >
             {date}
           </div>
-          <h2 className="font-serif text-xl sm:text-2xl md:text-3xl text-cream mt-1">
+          <h2 style={{ fontStyle: "italic", marginTop: 8, color: "var(--ink)" }}>
             {memory.title}
           </h2>
-          {memory.caption && (
-            <p className="mt-3 font-serif italic text-cream/85 whitespace-pre-wrap">
-              {memory.caption}
-            </p>
-          )}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <span className="text-cream/55">
-              added by {authorName(memory.author).toLowerCase()}
-              {memory.fromDream && " · a dream we made real"}
-            </span>
-            <div className="flex flex-wrap gap-3">
-              <button
-                onClick={() => {
-                  const newCaption = prompt(
-                    "update the caption (leave blank to keep):",
-                    memory.caption
-                  );
-                  if (newCaption != null) updateMemory(memory.id, { caption: newCaption });
-                }}
-                className="text-cream/60 hover:text-cream transition"
-              >
-                edit caption
-              </button>
-              <button
-                onClick={() => {
-                  if (confirm("remove this memory from your sky?")) {
-                    deleteMemory(memory.id);
-                    onClose();
-                  }
-                }}
-                className="text-cream/60 hover:text-rose transition"
-              >
-                remove
-              </button>
-              <button onClick={onClose} className="text-cream/90 underline-offset-2 hover:underline">
-                close
-              </button>
-            </div>
+        </div>
+
+        {memory.photoDataUrl && (
+          <div style={{ position: "relative", zIndex: 1, marginTop: 22 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={memory.photoDataUrl}
+              alt={memory.title}
+              style={{
+                display: "block",
+                width: "100%",
+                maxHeight: 360,
+                objectFit: "cover",
+                borderRadius: 4,
+                boxShadow: "0 12px 28px -10px rgba(0,0,0,.45)",
+              }}
+            />
+          </div>
+        )}
+
+        {memory.caption && (
+          <p
+            style={{
+              position: "relative",
+              zIndex: 1,
+              fontFamily: "var(--body)",
+              fontStyle: "italic",
+              color: "var(--ink)",
+              marginTop: 22,
+              fontSize: 17,
+              lineHeight: 1.7,
+              whiteSpace: "pre-wrap",
+              textAlign: "center",
+            }}
+          >
+            {memory.caption}
+          </p>
+        )}
+
+        <div
+          style={{
+            position: "relative",
+            zIndex: 1,
+            marginTop: 26,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
+            color: "var(--ink-faint)",
+            fontFamily: "var(--display)",
+            fontStyle: "italic",
+            fontSize: 13,
+          }}
+        >
+          <span>
+            {lang === "zh"
+              ? `${memory.author === "you" ? "Timmy" : "Nora"} 写下`
+              : `from ${authorName(memory.author).toLowerCase()}`}
+            {memory.fromDream && (
+              <>
+                &nbsp;·&nbsp;
+                {lang === "zh" ? "圆梦时刻" : "a dream we made real"}
+              </>
+            )}
+          </span>
+          <div style={{ display: "flex", gap: 14 }}>
+            <button
+              onClick={() => {
+                const next = prompt(
+                  lang === "zh"
+                    ? "改写一下说明 (留空保留):"
+                    : "update the caption (leave blank to keep):",
+                  memory.caption ?? ""
+                );
+                if (next != null) updateMemory(memory.id, { caption: next });
+              }}
+              style={editBtnStyle}
+            >
+              {lang === "zh" ? "改" : "edit"}
+            </button>
+            <button
+              onClick={() => {
+                if (
+                  confirm(
+                    lang === "zh"
+                      ? "把这颗星从天空移走?"
+                      : "remove this memory from the sky?"
+                  )
+                ) {
+                  deleteMemory(memory.id);
+                  onClose();
+                }
+              }}
+              style={{ ...editBtnStyle, color: "var(--rose-deep)" }}
+            >
+              {lang === "zh" ? "移除" : "remove"}
+            </button>
           </div>
         </div>
-      </article>
-    </div>
+
+        <button onClick={onClose} aria-label="close" style={closeBtnStyle}>
+          ×
+        </button>
+      </div>
+    </ModalShell>
   );
 }
 
-function OnThisDay({ onOpen }: { onOpen: (m: Memory) => void }) {
-  const memories = useMemories();
-  const items = useMemo(() => memoriesOnThisDay(memories), [memories]);
+// ─── Add modal ─────────────────────────────────────────────────────────────
 
-  if (items.length === 0) return null;
-
-  return (
-    <section className="mb-12 card-surface p-5">
-      <div className="text-xs uppercase tracking-[0.3em] text-lavender/80 mb-3 text-center">
-        on this day
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        {items.map((m) => {
-          const y = new Date(m.date + "T00:00:00").getFullYear();
-          return (
-            <button
-              key={m.id}
-              onClick={() => onOpen(m)}
-              className="text-left rounded-xl bg-midnight/40 border border-lavender/15 hover:border-rose/40 transition p-3 flex items-center gap-3 max-w-xs"
-            >
-              {m.photoDataUrl ? (
-                <img
-                  src={m.photoDataUrl}
-                  alt=""
-                  className="w-12 h-12 object-cover rounded"
-                />
-              ) : (
-                <span className="w-12 h-12 rounded grid place-items-center text-2xl bg-twilight/70 text-cream/80">
-                  ✶
-                </span>
-              )}
-              <div className="min-w-0">
-                <div className="font-serif text-sm text-cream truncate">
-                  {m.title}
-                </div>
-                <div className="text-xs text-cream/55">{y} — {yearsAgo(y)}</div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function yearsAgo(year: number): string {
-  const n = new Date().getFullYear() - year;
-  if (n <= 0) return "earlier today";
-  if (n === 1) return "a year ago";
-  return `${n} years ago`;
-}
-
-function MemoryComposer() {
+function AddStarModal({
+  onCancel,
+  lang,
+}: {
+  onCancel: () => void;
+  lang: "en" | "zh";
+}) {
   const [author] = useAuthor();
-  const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(todayISO());
   const [caption, setCaption] = useState("");
@@ -407,129 +596,304 @@ function MemoryComposer() {
       caption: caption.trim(),
       photoDataUrl: photo,
     });
-    setTitle("");
-    setDate(todayISO());
-    setCaption("");
-    setPhoto(undefined);
-    setOpen(false);
-    if (fileRef.current) fileRef.current.value = "";
+    onCancel();
   };
 
-  if (!open) {
-    return (
-      <div className="flex justify-center">
-        <button
-          onClick={() => setOpen(true)}
-          className="rounded-full px-6 py-3 text-sm font-medium text-midnight transition hover:scale-[1.02]"
-          style={{
-            background: "linear-gradient(135deg, #F4A7B9 0%, #FFD3A5 100%)",
-            boxShadow: "0 0 30px rgba(244,167,185,0.4)",
-          }}
-        >
-          + add a memory
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <form onSubmit={submit} className="card-surface p-6 max-w-2xl mx-auto">
-      <div className="text-xs uppercase tracking-[0.3em] text-lavender/80 mb-4">
-        a new star, from {authorName(author).toLowerCase()}
-      </div>
-
-      <input
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        placeholder="what should we call this memory?"
-        className="w-full bg-transparent border-b border-lavender/25 py-2 text-cream placeholder:text-cream/30 font-serif text-xl outline-none focus:border-rose/50 transition"
-        autoFocus
-      />
-
-      <div className="mt-4 flex flex-wrap gap-4 items-center">
-        <label className="text-xs text-cream/65 flex items-center gap-2">
-          <span>when</span>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="bg-midnight/60 border border-lavender/20 rounded-md px-2 py-1 text-cream/90"
-          />
-        </label>
-
-        <label className="text-xs text-cream/65 flex items-center gap-2 cursor-pointer">
-          <span>{photo ? "change photo" : "add photo"}</span>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) onFile(f);
-            }}
-          />
-          <span className="rounded-full bg-twilight/60 hover:bg-twilight px-3 py-1 text-cream/90 transition">
-            choose...
-          </span>
-        </label>
-
-        {busy && <span className="text-xs text-cream/60">resizing...</span>}
-        {err && <span className="text-xs text-rose">{err}</span>}
-      </div>
-
-      {photo && (
-        <div className="mt-4">
-          <img
-            src={photo}
-            alt="preview"
-            className="max-h-48 rounded-lg border border-lavender/15"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              setPhoto(undefined);
-              if (fileRef.current) fileRef.current.value = "";
-            }}
-            className="mt-2 text-xs text-cream/55 hover:text-rose transition"
+    <ModalShell onClose={onCancel}>
+      <form
+        onSubmit={submit}
+        className="paper"
+        style={{ maxWidth: 580, margin: "0 auto", padding: "44px 48px 36px" }}
+      >
+        <div style={{ position: "relative", zIndex: 1 }}>
+          <div
+            className="small-caps"
+            style={{ color: "var(--gold-deep)", textAlign: "center" }}
           >
-            remove photo
-          </button>
+            {lang === "zh" ? "新一颗星" : "a new star"}
+          </div>
+          <h2
+            style={{
+              fontStyle: "italic",
+              textAlign: "center",
+              marginTop: 8,
+              color: "var(--ink)",
+            }}
+          >
+            {lang === "zh" ? "把一段记忆挂进天空" : "hang a memory in the sky"}
+          </h2>
+
+          <LabeledInput label={lang === "zh" ? "哪天" : "When"}>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              style={inputStyle}
+            />
+          </LabeledInput>
+
+          <LabeledInput label={lang === "zh" ? "标题" : "A title"}>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={lang === "zh" ? "那个晚上…" : "the night we…"}
+              style={inputStyle}
+              autoFocus
+            />
+          </LabeledInput>
+
+          <LabeledInput label={lang === "zh" ? "记忆" : "The memory"}>
+            <textarea
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
+              rows={4}
+              placeholder={
+                lang === "zh"
+                  ? "想留下的细节…"
+                  : "anything you want to remember…"
+              }
+              style={{
+                ...inputStyle,
+                resize: "vertical",
+                minHeight: 100,
+                fontFamily: "var(--body)",
+                fontStyle: "italic",
+              }}
+            />
+          </LabeledInput>
+
+          <div style={{ marginTop: 18 }}>
+            <div
+              className="small-caps"
+              style={{ color: "var(--gold-deep)", marginBottom: 10 }}
+            >
+              {lang === "zh" ? "夹一张照片 (可选)" : "a photo (optional)"}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                style={ghostBtnStyle}
+              >
+                {photo
+                  ? lang === "zh"
+                    ? "换张"
+                    : "change"
+                  : lang === "zh"
+                    ? "选一张"
+                    : "choose…"}
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onFile(f);
+                  e.target.value = "";
+                }}
+              />
+              {busy && (
+                <span
+                  style={{
+                    color: "var(--ink-soft)",
+                    fontStyle: "italic",
+                    fontSize: 13,
+                  }}
+                >
+                  {lang === "zh" ? "处理中…" : "resizing…"}
+                </span>
+              )}
+              {err && (
+                <span style={{ color: "var(--rose-deep)", fontSize: 13 }}>
+                  {err}
+                </span>
+              )}
+              {photo && (
+                <button
+                  type="button"
+                  onClick={() => setPhoto(undefined)}
+                  style={{
+                    ...editBtnStyle,
+                    color: "var(--rose-deep)",
+                    padding: "4px 8px",
+                  }}
+                >
+                  {lang === "zh" ? "移除照片" : "remove"}
+                </button>
+              )}
+            </div>
+            {photo && (
+              <div style={{ marginTop: 12 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photo}
+                  alt="preview"
+                  style={{
+                    display: "block",
+                    maxHeight: 180,
+                    borderRadius: 4,
+                    border: "1px solid #2a1f3d22",
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              gap: 12,
+              marginTop: 22,
+            }}
+          >
+            <button type="button" onClick={onCancel} style={ghostBtnStyle}>
+              {lang === "zh" ? "取消" : "cancel"}
+            </button>
+            <button
+              type="submit"
+              disabled={!title.trim() || busy}
+              style={{
+                ...primaryBtnStyle,
+                opacity: !title.trim() || busy ? 0.45 : 1,
+                cursor: !title.trim() || busy ? "default" : "pointer",
+              }}
+            >
+              {lang === "zh" ? "挂上去" : "hang it"}
+            </button>
+          </div>
         </div>
-      )}
+      </form>
+    </ModalShell>
+  );
+}
 
-      <textarea
-        value={caption}
-        onChange={(e) => setCaption(e.target.value)}
-        placeholder="anything you want to remember about this..."
-        rows={3}
-        className="mt-4 w-full bg-midnight/40 border border-lavender/15 rounded-xl p-3 text-cream placeholder:text-cream/30 outline-none focus:border-rose/40 transition resize-none font-serif"
-      />
-
-      <div className="mt-5 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(false);
-            setTitle("");
-            setCaption("");
-            setPhoto(undefined);
-          }}
-          className="text-cream/55 hover:text-cream text-sm"
-        >
-          cancel
-        </button>
-        <button
-          type="submit"
-          disabled={!title.trim() || busy}
-          className="ml-auto rounded-full px-5 py-2 text-sm font-medium text-midnight disabled:opacity-40 transition hover:scale-[1.02]"
-          style={{
-            background: "linear-gradient(135deg, #F4A7B9 0%, #FFD3A5 100%)",
-          }}
-        >
-          add this star
-        </button>
+function LabeledInput({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div className="small-caps" style={{ color: "var(--gold-deep)" }}>
+        {label}
       </div>
-    </form>
+      {children}
+    </div>
+  );
+}
+
+const inputStyle: React.CSSProperties = {
+  width: "100%",
+  marginTop: 6,
+  padding: "10px 12px",
+  background: "transparent",
+  border: 0,
+  borderBottom: "1px solid #2a1f3d44",
+  fontFamily: "var(--display)",
+  fontStyle: "italic",
+  fontSize: 18,
+  color: "var(--ink)",
+  outline: "none",
+};
+
+const primaryBtnStyle: React.CSSProperties = {
+  appearance: "none",
+  border: 0,
+  cursor: "pointer",
+  fontFamily: "var(--display)",
+  fontStyle: "italic",
+  fontSize: 15,
+  letterSpacing: ".04em",
+  padding: "10px 22px",
+  borderRadius: 999,
+  background: "var(--ink)",
+  color: "var(--paper-light)",
+  boxShadow: "0 1px 0 #fff3 inset, 0 6px 14px -6px #0008",
+};
+
+const ghostBtnStyle: React.CSSProperties = {
+  appearance: "none",
+  cursor: "pointer",
+  fontFamily: "var(--display)",
+  fontStyle: "italic",
+  fontSize: 14,
+  letterSpacing: ".04em",
+  padding: "8px 18px",
+  borderRadius: 999,
+  background: "transparent",
+  color: "var(--ink)",
+  border: "1px solid #2a1f3d44",
+};
+
+const editBtnStyle: React.CSSProperties = {
+  appearance: "none",
+  background: "transparent",
+  border: 0,
+  cursor: "pointer",
+  color: "var(--ink-soft)",
+  fontFamily: "var(--display)",
+  fontStyle: "italic",
+  fontSize: 13,
+  padding: "4px 0",
+};
+
+const closeBtnStyle: React.CSSProperties = {
+  position: "absolute",
+  top: 14,
+  right: 18,
+  zIndex: 4,
+  background: "transparent",
+  border: 0,
+  cursor: "pointer",
+  color: "var(--ink-soft)",
+  fontSize: 26,
+  fontFamily: "var(--display)",
+  width: 32,
+  height: 32,
+  borderRadius: "50%",
+  lineHeight: 1,
+};
+
+function ModalShell({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [onClose]);
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 1000,
+        background: "rgba(10,8,20,.72)",
+        backdropFilter: "blur(6px)",
+        display: "flex",
+        alignItems: "flex-start",
+        justifyContent: "center",
+        padding: "40px 24px",
+        overflowY: "auto",
+        animation: "fadeIn .2s ease",
+      }}
+    >
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 800 }}>
+        {children}
+      </div>
+    </div>
   );
 }

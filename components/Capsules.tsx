@@ -1,7 +1,9 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useLang } from "@/lib/i18n";
 import { playChime } from "@/lib/sound";
+import { RoomShell } from "./RoomShell";
 import {
   addCapsule,
   addContribution,
@@ -25,43 +27,31 @@ export function Capsules() {
   useEffect(() => setMounted(true), []);
   if (!mounted) {
     return (
-      <main className="min-h-screen sky-canvas flex items-center justify-center">
-        <p className="font-hand text-cream/70 text-xl">capsules...</p>
+      <main className="min-h-screen flex items-center justify-center">
+        <p className="script text-2xl" style={{ color: "var(--paper-light)" }}>
+          capsules…
+        </p>
       </main>
     );
   }
 
   return (
-    <main className="relative min-h-screen pt-24 pb-28 px-4 sm:px-6">
-      <div
-        className="absolute inset-0 -z-10"
-        style={{
-          background:
-            "linear-gradient(to bottom, #0a0820 0%, #1B1438 60%, #3A2E6E 100%)",
-        }}
-      />
-
-      <div className="mx-auto max-w-4xl">
-        <header className="text-center mb-8 sm:mb-10 animate-fade-in">
-          <div className="text-gold/90 text-sm mb-3">✦ ✶ ✦</div>
-          <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-cream">Time Capsules</h1>
-          <p className="mt-3 font-serif italic text-cream/70 max-w-xl mx-auto text-sm sm:text-base">
-            sealed letters with a date they're allowed to open — and not a
-            moment sooner. write one alone, or one together for the day you'll
-            be in the same room again.
-          </p>
-        </header>
-
+    <>
+      <RoomShell
+        roomNumber="04"
+        eyebrow={{ en: "sealed until we meet", zh: "封存到我们重逢" }}
+        title={{ en: "Time Capsules", zh: "时光胶囊" }}
+        invitation={{ en: "seal a moment", zh: "封存此刻" }}
+        maxWidth={1000}
+      >
         <CapsuleComposer />
-
         <UnlockableSection onOpen={setOpen} />
         <SealedSection />
         <DraftingSection />
         <OpenedSection onOpen={setOpen} />
-      </div>
-
+      </RoomShell>
       {open && <CapsuleModal capsule={open} onClose={() => setOpen(null)} />}
-    </main>
+    </>
   );
 }
 
@@ -78,12 +68,12 @@ function CapsuleComposer() {
   const valid =
     title.trim().length > 0 && body.trim().length > 0 && unlockDate.length > 0;
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!valid) return;
     const unlockAt = new Date(unlockDate + "T09:00:00").getTime();
     const authors: Author[] = isDuet ? ["you", "her"] : [author];
-    const created = addCapsule({
+    const created = await addCapsule({
       title: title.trim(),
       authors,
       unlockAt,
@@ -92,7 +82,7 @@ function CapsuleComposer() {
     // Solo capsules seal the moment they're saved — there's no second author
     // to wait for and the brief makes a point that you can't change a capsule
     // once it's sealed. Duets stay open for the partner.
-    if (!isDuet) sealCapsule(created.id);
+    if (!isDuet) await sealCapsule(created.id);
     setTitle("");
     setBody("");
     setUnlockDate("");

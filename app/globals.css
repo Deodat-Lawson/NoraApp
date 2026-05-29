@@ -3,109 +3,280 @@
 @tailwind utilities;
 
 :root {
-  --midnight: #1B1438;
-  --twilight: #3A2E6E;
-  --dusk: #6B5B95;
-  --rose: #F4A7B9;
-  --peach: #FFD3A5;
-  --lavender: #C9B8E8;
-  --cream: #FFF6EC;
-  --gold: #F2C75C;
+  /* Sky — dusk through midnight */
+  --night-deep:    #14112e;
+  --night:         #1c1a3e;
+  --plum:          #3d2553;
+  --mauve:         #6e3c63;
+  --rose-dust:     #b4685e;
+  --sunset:        #d68a5d;
+  --ember:         #e9a567;
+  --horizon:       #f3c594;
+
+  /* Paper & ink */
+  --paper:         #efe2c3;
+  --paper-light:   #f7ecd2;
+  --paper-mid:     #e3d3ac;
+  --paper-dark:    #c9b386;
+  --paper-edge:    #a99268;
+  --ink:           #2a1f3d;
+  --ink-soft:      #5a4860;
+  --ink-faint:     #8c7d92;
+
+  /* Accents */
+  --gold:          #e8c875;
+  --gold-deep:     #b48d3a;
+  --rose:          #c47a73;
+  --rose-deep:     #8e4a4a;
+  --moonlight:     #f6ecd0;
+
+  /* Legacy aliases kept so existing components keep working as we re-skin. */
+  --midnight: var(--night-deep);
+  --twilight: var(--night);
+  --dusk: var(--plum);
+  --peach: var(--horizon);
+  --lavender: var(--moonlight);
+  --cream: var(--paper-light);
+
+  /* Type stacks. The actual fonts come from next/font in layout.tsx and get
+   * exposed as --font-display, --font-body, --font-script, --font-hand. */
+  --display: var(--font-display), "Cormorant Garamond", "Noto Serif SC", Georgia, serif;
+  --body:    var(--font-body),    "EB Garamond",       "Noto Serif SC", Georgia, serif;
+  --script:  var(--font-script),  "Parisienne",        "Pinyon Script", cursive;
+  --hand:    var(--font-hand),    "Petit Formal Script","Parisienne",   cursive;
+  --cn:      "Noto Serif SC", "EB Garamond", serif;
 }
 
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
 html, body {
-  background: var(--midnight);
-  color: var(--cream);
-  font-family: var(--font-nunito), system-ui, sans-serif;
+  background: var(--night-deep);
+  color: var(--paper-light);
+  font-family: var(--body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   overflow-x: hidden;
+  min-height: 100vh;
 }
 
-/* The signature vertical gradient — peach at the horizon rising through rose
- * and violet into deep indigo overhead. */
-.sky-canvas {
-  background: linear-gradient(
-    to bottom,
-    #0a0820 0%,
-    #1B1438 25%,
-    #3A2E6E 50%,
-    #6B5B95 68%,
-    #F4A7B9 85%,
-    #FFD3A5 100%
-  );
-}
-
-/* Soft radial glow used behind stars and the moon. */
-.glow-rose {
-  box-shadow:
-    0 0 24px rgba(244, 167, 185, 0.55),
-    0 0 60px rgba(244, 167, 185, 0.25);
-}
-.glow-gold {
-  box-shadow:
-    0 0 28px rgba(242, 199, 92, 0.65),
-    0 0 80px rgba(242, 199, 92, 0.3);
-}
-.glow-lavender {
-  box-shadow:
-    0 0 20px rgba(201, 184, 232, 0.5),
-    0 0 60px rgba(201, 184, 232, 0.2);
-}
-.glow-peach {
-  box-shadow:
-    0 0 30px rgba(255, 211, 165, 0.7),
-    0 0 80px rgba(255, 211, 165, 0.35);
-}
-
-/* A four-point star, used for accents. */
-.sparkle {
+/* Fixed romantic gradient backdrop — deep indigo crown, plum middle, peach
+ * horizon. Lives behind every page. */
+.sky-bg {
+  position: fixed; inset: 0; z-index: -2;
   background:
-    radial-gradient(closest-side, currentColor 0%, transparent 70%),
-    linear-gradient(to right, currentColor 0%, currentColor 100%) center / 100% 2px no-repeat,
-    linear-gradient(to bottom, currentColor 0%, currentColor 100%) center / 2px 100% no-repeat;
+    radial-gradient(ellipse 90% 50% at 20% 105%, #f4a772 0%, #d97a5a55 18%, transparent 40%),
+    radial-gradient(ellipse 90% 50% at 80% 105%, #c47a73 0%, #8e4a4a55 18%, transparent 40%),
+    radial-gradient(ellipse 140% 90% at 50% 115%,
+      #f3c594 0%, #e9a567 8%, #b95c5e 22%, #6e3c63 40%,
+      #2a1d4a 62%, #14112e 85%, #0c0a22 100%);
 }
-
-/* A 4-pointed sparkle made of two rotated rhombuses, for headers. */
-.star-bullet {
-  display: inline-block;
-  width: 0.6em;
-  height: 0.6em;
+.sky-bg::after {
+  content: ""; position: absolute; inset: 0;
   background:
-    conic-gradient(
-      from 0deg,
-      transparent 0deg 30deg,
-      currentColor 45deg,
-      transparent 60deg 120deg,
-      currentColor 135deg,
-      transparent 150deg 210deg,
-      currentColor 225deg,
-      transparent 240deg 300deg,
-      currentColor 315deg,
-      transparent 330deg 360deg
-    );
-  border-radius: 50%;
+    radial-gradient(circle 1.2px at 12% 18%, #fffae6cc 0 1px, transparent 2px),
+    radial-gradient(circle 1.2px at 28% 9%,  #fffae6aa 0 1px, transparent 2px),
+    radial-gradient(circle 1px   at 41% 22%, #fffae688 0 1px, transparent 2px),
+    radial-gradient(circle 1.4px at 58% 7%,  #fffae6cc 0 1px, transparent 2px),
+    radial-gradient(circle 1px   at 71% 16%, #fffae699 0 1px, transparent 2px),
+    radial-gradient(circle 1.2px at 84% 11%, #fffae6bb 0 1px, transparent 2px),
+    radial-gradient(circle 1px   at 92% 24%, #fffae688 0 1px, transparent 2px),
+    radial-gradient(circle 1px   at 19% 32%, #fffae677 0 1px, transparent 2px),
+    radial-gradient(circle 1.4px at 49% 30%, #fffae6aa 0 1px, transparent 2px),
+    radial-gradient(circle 1px   at 76% 33%, #fffae677 0 1px, transparent 2px);
+  pointer-events: none;
 }
 
-/* Disable selection on purely decorative items. */
-.no-select { user-select: none; }
+/* Faint film grain over everything — small scale, low opacity. */
+.grain {
+  position: fixed; inset: -10%;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: .14;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.18  0 0 0 0 0.13  0 0 0 0 0.2  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 220px 220px;
+}
 
-/* Frosted card surface — used for everything that sits on the sky. */
+/* Warm cream paper. Used on room cards and any "letter" surface. */
+.paper {
+  position: relative;
+  background:
+    radial-gradient(ellipse 120% 80% at 30% 0%, #f8eed4 0%, transparent 55%),
+    radial-gradient(ellipse 120% 80% at 80% 100%, #e3cf9f 0%, transparent 60%),
+    var(--paper);
+  color: var(--ink);
+  box-shadow:
+    0 1px 0 #fff7 inset,
+    0 -10px 30px -20px #0006 inset,
+    0 24px 60px -20px rgba(20, 10, 30, .55),
+    0 6px 18px -8px rgba(20, 10, 30, .35);
+  border-radius: 4px;
+}
+.paper::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  pointer-events: none;
+  opacity: .35;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.42  0 0 0 0 0.32  0 0 0 0 0.18  0 0 0 0.4 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 200px 200px;
+}
+.paper::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 22%, #5a3a1a22 0 1px, transparent 2px),
+    radial-gradient(circle at 73% 81%, #5a3a1a1a 0 1px, transparent 2px),
+    radial-gradient(circle at 88% 14%, #5a3a1a18 0 1px, transparent 2px),
+    radial-gradient(circle at 31% 67%, #5a3a1a18 0 1px, transparent 2px),
+    radial-gradient(ellipse 100% 80% at 50% 50%, transparent 60%, #7a5a2a25 100%);
+}
+
+/* Typography helpers used across the site. */
+h1, h2, h3 { font-family: var(--display); font-weight: 500; letter-spacing: .005em; margin: 0; }
+h1 { font-size: clamp(40px, 5.4vw, 72px); line-height: 1.04; }
+h2 { font-size: clamp(28px, 3vw, 44px); line-height: 1.1; }
+h3 { font-size: clamp(20px, 1.5vw, 26px); line-height: 1.2; }
+p  { margin: 0; line-height: 1.55; }
+
+.script { font-family: var(--script); font-weight: 400; }
+.hand   { font-family: var(--hand);   font-weight: 400; }
+.cn     { font-family: var(--cn);     font-weight: 400; }
+.small-caps {
+  font-family: var(--display);
+  letter-spacing: .22em; text-transform: uppercase;
+  font-size: 11px; font-weight: 500;
+}
+.ornament { color: var(--gold-deep); letter-spacing: .4em; }
+a { color: inherit; }
+
+/* Chinese mode: swap fonts, soften italics & uppercase letter-spacing which
+ * don't translate gracefully to CJK. */
+body.lang-zh {
+  --display: "Noto Serif SC", "Cormorant Garamond", serif;
+  --body:    "Noto Serif SC", "EB Garamond", serif;
+  --script:  "Noto Serif SC", "Parisienne", serif;
+  --hand:    "Noto Serif SC", "Petit Formal Script", serif;
+}
+body.lang-zh .small-caps {
+  letter-spacing: .08em;
+  text-transform: none;
+  font-weight: 500;
+}
+body.lang-zh .script,
+body.lang-zh .hand { font-style: normal; font-weight: 500; }
+body.lang-zh * { font-style: normal !important; }
+
+/* Decorative thin gold rules with text in the middle. */
+.rule {
+  display: flex; align-items: center; gap: 12px;
+  color: var(--gold-deep);
+  font-family: var(--display); font-size: 12px; letter-spacing: .3em; text-transform: uppercase;
+}
+.rule::before, .rule::after {
+  content: ""; flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #b48d3a55 50%, transparent);
+}
+
+/* Top header used inside rooms. */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 22px 28px;
+  color: var(--paper-light);
+  position: relative; z-index: 2;
+}
+.topbar a { text-decoration: none; }
+.home-link {
+  display: inline-flex; align-items: baseline; gap: 10px;
+  font-family: var(--display); font-size: 18px;
+  color: var(--paper-light);
+  opacity: .9;
+}
+.home-link .amp { font-family: var(--script); color: var(--gold); font-size: 28px; line-height: 0; }
+.home-link:hover { opacity: 1; }
+
+.moon-mini {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff8e6, #e8d6a0 60%, #b48d3a);
+  box-shadow: 0 0 8px #f4d68f88;
+}
+
+/* Card surface — kept (and re-skinned) for existing dashboard cards. */
 .card-surface {
   background: rgba(27, 20, 56, 0.55);
   backdrop-filter: blur(14px) saturate(140%);
   -webkit-backdrop-filter: blur(14px) saturate(140%);
-  border: 1px solid rgba(201, 184, 232, 0.18);
+  border: 1px solid rgba(232, 200, 117, 0.18);
   border-radius: 1.25rem;
 }
 
-/* Used by the breathing sky background to feel alive. */
+/* Legacy gradient on the old hero — kept for inner pages that still rely on
+ * it (dashboard background, etc.). Same warm palette as the new sky. */
+.sky-canvas {
+  background: linear-gradient(
+    to bottom,
+    #0c0a22 0%,
+    #14112e 18%,
+    #3d2553 38%,
+    #6e3c63 56%,
+    #b4685e 76%,
+    #f3c594 100%
+  );
+}
+
+/* Glow helpers (used by Moon, dots, etc.) */
+.glow-rose   { box-shadow: 0 0 24px rgba(196,122,115,0.55), 0 0 60px rgba(196,122,115,0.25); }
+.glow-gold   { box-shadow: 0 0 28px rgba(232,200,117,0.65), 0 0 80px rgba(232,200,117,0.3); }
+.glow-lavender { box-shadow: 0 0 20px rgba(246,236,208,0.5), 0 0 60px rgba(246,236,208,0.2); }
+.glow-peach  { box-shadow: 0 0 30px rgba(243,197,148,0.7), 0 0 80px rgba(243,197,148,0.35); }
+
+.no-select { user-select: none; }
+
+/* Animations the design relies on. */
+@keyframes twinkle {
+  0%, 100% { opacity: .35; transform: scale(.9); }
+  50%      { opacity: 1;   transform: scale(1.05); }
+}
+@keyframes drift {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+@keyframes float-up {
+  0%   { transform: translate3d(0, 0, 0)    scale(.9); opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { transform: translate3d(20px, -180px, 0) scale(1.1); opacity: 0; }
+}
+@keyframes petal-fall {
+  0%   { transform: translate3d(0, -20px, 0) rotate(0deg); opacity: 0; }
+  10%  { opacity: .85; }
+  100% { transform: translate3d(60px, 110vh, 0) rotate(360deg); opacity: 0; }
+}
+@keyframes halo-pulse {
+  0%, 100% { opacity: .55; transform: scale(1); }
+  50%      { opacity: .85; transform: scale(1.08); }
+}
+@keyframes shimmer {
+  0%, 100% { filter: drop-shadow(0 0 18px #f6e4ad55); }
+  50%      { filter: drop-shadow(0 0 36px #f6e4ad99); }
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
 @keyframes skyBreathe {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.04); }
 }
 
+.animate-fade-in { animation: fadeIn 1.2s ease-out forwards; }
+
 ::selection {
-  background: rgba(244, 167, 185, 0.35);
-  color: var(--cream);
+  background: rgba(232, 200, 117, 0.35);
+  color: var(--paper-light);
 }

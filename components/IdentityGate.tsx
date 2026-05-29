@@ -2,33 +2,32 @@
 
 import { useEffect, useState } from "react";
 import { config, type PersonConfig } from "@/lib/config";
-import { useT } from "@/lib/i18n";
+import { useLang } from "@/lib/i18n";
 import { useAuthor, type Author } from "@/lib/store";
 import { FancyAvatar } from "./FancyAvatar";
+import { FallingPetals, Fireflies, Flourish, StarField } from "./sky-pieces";
 
-// First-visit welcome scene. Two large avatars, hover-responsive, with their
-// names, cities, and personal mottos. The whole stage is wrapped in a slow
-// breathing radial glow and a deterministic field of twinkling stars.
-
-const GATE_KEY = "uos:identity-chosen";
+// First-screen welcome scene. Lives in the new design language: drifting
+// petals, fireflies, a faint star field, and two warm avatars under a script
+// ampersand. Pre-glows Nora — she's the default. The selection screen shows
+// on every visit (no persisted choice) so each person can pick who they are
+// before they step inside.
 
 export function IdentityGate() {
   const [mounted, setMounted] = useState(false);
   const [chosen, setChosen] = useState(false);
-  const [hover, setHover] = useState<Author | null>(null);
+  const [hover, setHover] = useState<Author | null>("her");
   const [, setAuthor] = useAuthor();
-  const t = useT();
+  const lang = useLang();
 
   useEffect(() => {
     setMounted(true);
-    setChosen(localStorage.getItem(GATE_KEY) === "1");
   }, []);
 
   if (!mounted || chosen) return null;
 
   const pick = (a: Author) => {
     setAuthor(a);
-    localStorage.setItem(GATE_KEY, "1");
     setChosen(true);
   };
 
@@ -36,43 +35,86 @@ export function IdentityGate() {
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center px-4 sm:px-6 overflow-y-auto py-8"
       style={{
-        background:
-          "radial-gradient(ellipse at 50% 30%, rgba(244,167,185,0.12) 0%, transparent 55%), linear-gradient(to bottom, #0a0820 0%, #1B1438 50%, #3A2E6E 100%)",
+        background: `
+          radial-gradient(ellipse 90% 50% at 20% 105%, #f4a772 0%, #d97a5a55 18%, transparent 40%),
+          radial-gradient(ellipse 90% 50% at 80% 105%, #c47a73 0%, #8e4a4a55 18%, transparent 40%),
+          radial-gradient(ellipse 140% 90% at 50% 115%,
+            #f3c594 0%, #e9a567 8%, #b95c5e 22%, #6e3c63 40%,
+            #2a1d4a 62%, #14112e 85%, #0c0a22 100%)`,
       }}
     >
-      {/* Layered backdrop */}
-      <BackdropStars />
+      <StarField count={80} seed={3} />
+      <Fireflies count={14} seed={9} />
+      <FallingPetals count={8} seed={11} />
       <CrossfadeGlow hovered={hover} />
 
-      <div className="relative max-w-3xl w-full text-center animate-fade-in my-auto">
-        <div className="text-gold/90 text-sm mb-3 tracking-[0.4em]">
-          ✦ · ✶ · ✦
+      <div className="relative max-w-3xl w-full text-center my-auto" style={{ animation: "fadeIn 1.2s ease-out forwards" }}>
+        <div className="small-caps" style={{ color: "var(--gold)", letterSpacing: ".4em", marginBottom: 14 }}>
+          ✶ &nbsp; {lang === "zh" ? "为两人的小天地" : "a place for two"} &nbsp; ✶
         </div>
-        <h1 className="font-serif text-3xl sm:text-4xl md:text-6xl text-cream leading-tight">
-          {config.projectName}
+
+        <h1
+          style={{
+            fontFamily: "var(--display)",
+            fontStyle: "italic",
+            fontWeight: 500,
+            color: "#fff8e2",
+            fontSize: "clamp(40px, 6vw, 80px)",
+            lineHeight: 1.04,
+            textShadow: "0 0 30px #f6e4ad66, 0 0 60px #f6e4ad33, 0 2px 0 #00000055",
+          }}
+        >
+          {lang === "zh" ? "同一片天空下" : config.projectName}
         </h1>
-        <p className="mt-3 font-serif italic text-cream/75 text-base sm:text-lg">
-          {config.tagline}
+        <p
+          className="script"
+          style={{
+            marginTop: 12,
+            color: "#f7d9c6",
+            fontSize: "clamp(22px, 2.4vw, 32px)",
+            textShadow: "0 1px 8px #00000080",
+          }}
+        >
+          {lang === "zh" ? "今夜是谁在读？" : "who is reading tonight?"}
         </p>
 
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 18 }}>
+          <Flourish color="#e8c875" />
+        </div>
+
         <div className="mt-8 sm:mt-14 md:mt-16">
-          <div className="text-[10px] sm:text-xs uppercase tracking-[0.3em] sm:tracking-[0.4em] text-lavender/80 mb-6 sm:mb-10">
-            {t("gate.who")}
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 md:gap-14 max-w-2xl mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 md:gap-14 max-w-2xl mx-auto items-center">
             <IdentityCard
               person={config.you}
-              onHover={(h) => setHover(h ? "you" : null)}
+              hovered={hover === "you"}
+              onHover={(h) => setHover(h ? "you" : "her")}
               onPick={() => pick("you")}
+              greeting={lang === "zh" ? "我是 Timmy" : "I'm Timmy"}
             />
             <IdentityCard
               person={config.her}
-              onHover={(h) => setHover(h ? "her" : null)}
+              hovered={hover === "her"}
+              onHover={(h) => setHover(h ? "her" : "you")}
               onPick={() => pick("her")}
+              greeting={lang === "zh" ? "我是 Nora" : "I'm Nora"}
+              isDefault
             />
           </div>
-          <p className="mt-6 sm:mt-10 text-xs text-cream/45 max-w-sm mx-auto leading-relaxed px-2">
-            {t("gate.note")}
+          <p
+            style={{
+              marginTop: 28,
+              fontFamily: "var(--display)",
+              fontStyle: "italic",
+              fontSize: 14,
+              color: "#f7ecd2aa",
+              maxWidth: 460,
+              margin: "28px auto 0",
+              lineHeight: 1.55,
+            }}
+          >
+            {lang === "zh"
+              ? "在角落里随时可以切换身份。这里只有你们两个人——别人看不到。"
+              : "you can switch in the corner anytime. nothing is shared with anyone else — this is just your private world."}
           </p>
         </div>
       </div>
@@ -82,75 +124,118 @@ export function IdentityGate() {
 
 function IdentityCard({
   person,
+  hovered,
   onHover,
   onPick,
+  greeting,
+  isDefault = false,
 }: {
   person: PersonConfig;
+  hovered: boolean;
   onHover: (hovering: boolean) => void;
   onPick: () => void;
+  greeting: string;
+  isDefault?: boolean;
 }) {
   return (
     <button
       onClick={onPick}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
-      className="group relative flex flex-col items-center gap-4 sm:gap-5 p-2 transition-transform hover:-translate-y-1 active:translate-y-0"
+      onFocus={() => onHover(true)}
+      onBlur={() => onHover(false)}
+      style={{
+        appearance: "none",
+        border: 0,
+        background: "transparent",
+        cursor: "pointer",
+        padding: 12,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 18,
+        transition: "transform .25s ease, filter .25s ease",
+        transform: hovered ? "translateY(-4px)" : "translateY(0)",
+        filter: hovered ? "brightness(1.05)" : "brightness(0.92)",
+        position: "relative",
+      }}
     >
-      <div className="origin-center scale-[0.72] sm:scale-90 md:scale-100">
-        <FancyAvatar
-          name={person.name}
-          accent={person.accent}
-          secondaryAccent={person.secondaryAccent}
-          photoUrl={person.photoUrl || undefined}
-          size={180}
+      <div style={{ position: "relative" }}>
+        {/* soft halo behind the avatar */}
+        <div
+          aria-hidden
+          style={{
+            position: "absolute",
+            inset: -40,
+            borderRadius: "50%",
+            background: `radial-gradient(circle, ${person.accent}44 0%, ${person.accent}11 50%, transparent 75%)`,
+            filter: "blur(20px)",
+            opacity: hovered ? 1 : 0.4,
+            transition: "opacity .35s ease",
+          }}
         />
-      </div>
-      <div>
-        <div className="font-serif text-cream text-2xl sm:text-3xl md:text-4xl tracking-wide">
-          {person.name}
+        <div style={{ position: "relative", transform: "scale(0.9)" }}>
+          <FancyAvatar
+            name={person.name}
+            accent={person.accent}
+            secondaryAccent={person.secondaryAccent}
+            photoUrl={person.photoUrl || undefined}
+            size={180}
+          />
         </div>
-        <div className="mt-1 text-[10px] uppercase tracking-[0.3em] sm:tracking-[0.4em] text-cream/55">
-          {person.city}
-        </div>
-        {person.motto && (
-          <div className="mt-2 sm:mt-3 font-hand text-lg sm:text-xl px-2" style={{ color: person.accent }}>
-            "{person.motto}"
-          </div>
+        {isDefault && (
+          <span
+            className="small-caps"
+            style={{
+              position: "absolute",
+              top: -6,
+              right: -6,
+              padding: "4px 10px",
+              borderRadius: 999,
+              background: "rgba(0,0,0,0.35)",
+              border: "1px solid #f6e4ad55",
+              color: "var(--gold)",
+              fontSize: 10,
+              letterSpacing: ".22em",
+              backdropFilter: "blur(6px)",
+            }}
+          >
+            ✶
+          </span>
         )}
       </div>
+      <div style={{ textAlign: "center" }}>
+        <div
+          className="script"
+          style={{
+            fontSize: 48,
+            lineHeight: 0.95,
+            color: "#fff5d0",
+            textShadow: "0 1px 10px #000000c0, 0 0 22px #f6e4ad44",
+          }}
+        >
+          {person.name}
+        </div>
+        <div
+          className="small-caps"
+          style={{ color: "var(--gold)", marginTop: 6, opacity: 0.95, textShadow: "0 1px 6px #00000099" }}
+        >
+          {person.city}
+        </div>
+        <div
+          style={{
+            marginTop: 10,
+            fontFamily: "var(--display)",
+            fontStyle: "italic",
+            fontSize: 15,
+            color: "#f7ecd2cc",
+            textShadow: "0 1px 6px #00000099",
+          }}
+        >
+          {greeting} →
+        </div>
+      </div>
     </button>
-  );
-}
-
-// Deterministic backdrop starfield — same arrangement on every visit so it
-// reads as a place rather than noise.
-function BackdropStars() {
-  return (
-    <div className="absolute inset-0 pointer-events-none">
-      {Array.from({ length: 80 }).map((_, i) => {
-        const x = ((i * 37) % 100) + Math.sin(i) * 5;
-        const y = ((i * 53) % 100) + Math.cos(i) * 5;
-        const size = 1 + ((i * 7) % 3);
-        const delay = (i % 7) * 0.7;
-        const duration = 3 + (i % 5);
-        return (
-          <span
-            key={i}
-            className="absolute rounded-full bg-cream animate-twinkle"
-            style={{
-              left: `${x}%`,
-              top: `${y}%`,
-              width: size,
-              height: size,
-              opacity: 0.45,
-              animationDelay: `${delay}s`,
-              animationDuration: `${duration}s`,
-              boxShadow: `0 0 ${size * 2}px rgba(255,246,236,0.5)`,
-            }}
-          />
-        );
-      })}
-    </div>
   );
 }
 

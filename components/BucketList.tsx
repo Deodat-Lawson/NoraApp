@@ -1,6 +1,11 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+// The bucket list — reunions, dreams, and tiny wishes — used to be its own
+// room. It now lives inside Letters so the two of you keep your shared
+// "future" on the same page as the soft words you write to each other.
+
+import { FormEvent, useMemo, useState } from "react";
+import { useLang } from "@/lib/i18n";
 import {
   addWish,
   authorName,
@@ -15,67 +20,67 @@ import {
 
 const KIND_META: Record<
   WishKind,
-  { label: string; sub: string; accent: string; emoji: string }
+  { label: { en: string; zh: string }; sub: { en: string; zh: string }; accent: string; emoji: string }
 > = {
   reunion: {
-    label: "Reunions",
-    sub: "the concrete plans — the next time you're in the same room.",
+    label: { en: "Reunions", zh: "重逢" },
+    sub: {
+      en: "the concrete plans — the next time you're in the same room.",
+      zh: "落地的计划 — 下一次相见。",
+    },
     accent: "#FFD3A5",
     emoji: "✦",
   },
   dream: {
-    label: "Dreams",
-    sub: "the big ones — the city, the apartment, the dog.",
+    label: { en: "Dreams", zh: "梦想" },
+    sub: {
+      en: "the big ones — the city, the apartment, the dog.",
+      zh: "大大的那些 — 城市、房子、那只狗。",
+    },
     accent: "#F4A7B9",
     emoji: "✶",
   },
   wish: {
-    label: "Tiny wishes",
-    sub: "the small, sweet things you want to do together someday.",
+    label: { en: "Tiny wishes", zh: "小心愿" },
+    sub: {
+      en: "the small, sweet things you want to do together someday.",
+      zh: "想和你一起做的小小甜事。",
+    },
     accent: "#C9B8E8",
     emoji: "·",
   },
 };
 
-export function Someday() {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  if (!mounted) {
-    return (
-      <main className="min-h-screen sky-canvas flex items-center justify-center">
-        <p className="font-hand text-cream/70 text-xl">someday...</p>
-      </main>
-    );
-  }
+export function BucketList() {
+  const lang = useLang();
   return (
-    <main className="relative min-h-screen pt-24 pb-28 px-4 sm:px-6">
-      <div
-        className="absolute inset-0 -z-10"
-        style={{
-          background:
-            "linear-gradient(to bottom, #0a0820 0%, #1B1438 60%, #3A2E6E 100%)",
-        }}
-      />
-
-      <div className="mx-auto max-w-4xl">
-        <header className="text-center mb-8 sm:mb-12 animate-fade-in">
-          <div className="text-gold/90 text-sm mb-3">✦</div>
-          <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-cream">Someday</h1>
-          <p className="mt-3 font-serif italic text-cream/70 max-w-md mx-auto text-sm sm:text-base">
-            everything you're moving toward. tick them off together — each one
-            you finish becomes a star.
-          </p>
-        </header>
-
-        <Composer />
-
-        <Columns />
+    <section>
+      <div className="rule" style={{ color: "var(--gold-deep)" }}>
+        {lang === "zh" ? "心愿清单" : "bucket list"}
       </div>
-    </main>
+      <p
+        style={{
+          marginTop: 10,
+          marginBottom: 18,
+          textAlign: "center",
+          fontFamily: "var(--display)",
+          fontStyle: "italic",
+          color: "#f7ecd2cc",
+          fontSize: 14,
+        }}
+      >
+        {lang === "zh"
+          ? "想去的地方、想做的小事、想成为的我们。"
+          : "places to go, small things to do, the us we want to become."}
+      </p>
+      <Composer />
+      <Columns />
+    </section>
   );
 }
 
 function Composer() {
+  const lang = useLang();
   const [author] = useAuthor();
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<WishKind>("wish");
@@ -95,10 +100,10 @@ function Composer() {
   };
 
   return (
-    <form onSubmit={submit} className="card-surface p-4 md:p-5 mb-12">
+    <form onSubmit={submit} className="card-surface p-4 md:p-5 mb-6">
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <div className="text-xs uppercase tracking-[0.3em] text-lavender/80">
-          add a
+          {lang === "zh" ? "添加" : "add a"}
         </div>
         {(["reunion", "dream", "wish"] as const).map((k) => (
           <button
@@ -111,7 +116,9 @@ function Composer() {
                 : "text-cream/65 hover:text-cream"
             }`}
           >
-            {KIND_META[k].label.toLowerCase().replace(/s$/, "")}
+            {lang === "zh"
+              ? KIND_META[k].label.zh
+              : KIND_META[k].label.en.toLowerCase().replace(/s$/, "")}
           </button>
         ))}
       </div>
@@ -121,7 +128,13 @@ function Composer() {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder={
-            kind === "reunion"
+            lang === "zh"
+              ? kind === "reunion"
+                ? "下一次相聚 — 比如 nora 飞来纽约"
+                : kind === "dream"
+                ? "大大的那个 — 比如住在同一座城市"
+                : "小小甜事 — 比如一起看日出"
+              : kind === "reunion"
               ? "the next time we're together — e.g. nora flies to nyc"
               : kind === "dream"
               ? "the big one — e.g. live in the same city"
@@ -145,7 +158,7 @@ function Composer() {
             background: "linear-gradient(135deg, #F4A7B9 0%, #FFD3A5 100%)",
           }}
         >
-          add
+          {lang === "zh" ? "添加" : "add"}
         </button>
       </div>
     </form>
@@ -157,7 +170,6 @@ function Columns() {
   const grouped = useMemo(() => {
     const out: Record<WishKind, Wish[]> = { reunion: [], dream: [], wish: [] };
     for (const w of wishes) out[w.kind].push(w);
-    // Reunions sorted by date ascending; others by creation desc.
     out.reunion.sort((a, b) => {
       if (a.completed !== b.completed) return a.completed ? 1 : -1;
       if (a.when && b.when) return a.when.localeCompare(b.when);
@@ -184,6 +196,7 @@ function Columns() {
 }
 
 function Column({ kind, items }: { kind: WishKind; items: Wish[] }) {
+  const lang = useLang();
   const meta = KIND_META[kind];
 
   return (
@@ -194,14 +207,16 @@ function Column({ kind, items }: { kind: WishKind; items: Wish[] }) {
           style={{ color: meta.accent }}
         >
           <span>{meta.emoji}</span>
-          <span>{meta.label}</span>
+          <span>{lang === "zh" ? meta.label.zh : meta.label.en}</span>
         </div>
-        <p className="mt-2 text-xs text-cream/60 leading-relaxed">{meta.sub}</p>
+        <p className="mt-2 text-xs text-cream/60 leading-relaxed">
+          {lang === "zh" ? meta.sub.zh : meta.sub.en}
+        </p>
       </header>
 
       {items.length === 0 ? (
         <p className="text-sm font-serif italic text-cream/40 py-4">
-          nothing here yet.
+          {lang === "zh" ? "还没有。" : "nothing here yet."}
         </p>
       ) : (
         <ul className="space-y-2">
@@ -215,13 +230,17 @@ function Column({ kind, items }: { kind: WishKind; items: Wish[] }) {
 }
 
 function WishRow({ wish, accent }: { wish: Wish; accent: string }) {
+  const lang = useLang();
   const when = wish.when
-    ? new Date(wish.when + "T00:00:00").toLocaleDateString(undefined, {
+    ? new Date(wish.when + "T00:00:00").toLocaleDateString(lang === "zh" ? "zh-CN" : undefined, {
         day: "numeric",
         month: "short",
         year: "numeric",
       })
     : null;
+  const who = lang === "zh"
+    ? (wish.author === "you" ? "Timmy" : "Nora")
+    : authorName(wish.author).toLowerCase();
 
   return (
     <li
@@ -254,7 +273,7 @@ function WishRow({ wish, accent }: { wish: Wish; accent: string }) {
           {wish.title}
         </div>
         <div className="flex items-center gap-2 mt-1 text-xs text-cream/55">
-          <span>by {authorName(wish.author).toLowerCase()}</span>
+          <span>{lang === "zh" ? `由 ${who}` : `by ${who}`}</span>
           {when && (
             <>
               <span className="text-dusk">·</span>
@@ -264,14 +283,21 @@ function WishRow({ wish, accent }: { wish: Wish; accent: string }) {
           {wish.completed && (
             <>
               <span className="text-dusk">·</span>
-              <span className="text-gold/80">★ became a star</span>
+              <span className="text-gold/80">
+                {lang === "zh" ? "★ 已成星" : "★ became a star"}
+              </span>
             </>
           )}
         </div>
       </div>
       <button
         onClick={() => {
-          if (confirm("remove this from someday?")) deleteWish(wish.id);
+          if (
+            confirm(
+              lang === "zh" ? "从将来里移除？" : "remove this from someday?"
+            )
+          )
+            deleteWish(wish.id);
         }}
         className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition text-xs text-cream/55"
         aria-label="remove"

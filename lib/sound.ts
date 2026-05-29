@@ -6,15 +6,20 @@
 //
 // Exports:
 //   - playChime(kind): brief bell-like sound for a small event
-//   - startAmbient(): launches a slow drifting pad (only call after a gesture)
-//   - stopAmbient(): tears the pad down
+//   - startAmbient(): loops the background track (needs a user gesture first)
+//   - stopAmbient(): fades the track out
+//   - unlockBackgroundAudio(): retry playback after a gesture
 //   - isAmbientPlaying(): peek state
 //
 // All functions are no-ops on the server.
 
+const BACKGROUND_TRACK = "/九万字.mp3";
+const AMBIENT_TARGET_VOLUME = 0.32;
+
 let ctx: AudioContext | null = null;
-let ambientNodes: { osc: OscillatorNode; gain: GainNode; lfo?: OscillatorNode; lfoGain?: GainNode }[] = [];
-let ambientGain: GainNode | null = null;
+let bgAudio: HTMLAudioElement | null = null;
+let wantsAmbient = false;
+let fadeTimer: ReturnType<typeof setInterval> | null = null;
 
 function ensureCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -80,73 +85,85 @@ export function playChime(kind: ChimeKind = "soft", masterGain = 0.18) {
   });
 }
 
-// Slow, drifting ambient pad. Two slightly detuned sines through a low-pass
-// filter with a very slow LFO on the filter cutoff. Quiet by design.
-export function startAmbient() {
-  const c = ensureCtx();
-  if (!c) return;
-  if (c.state === "suspended") c.resume().catch(() => {});
-  if (ambientGain) return; // already playing
-
-  ambientGain = c.createGain();
-  ambientGain.gain.value = 0;
-  ambientGain.gain.linearRampToValueAtTime(0.04, c.currentTime + 4);
-
-  const filter = c.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 700;
-  filter.Q.value = 1.5;
-
-  // Filter LFO — a very slow drift between ~500Hz and ~1100Hz.
-  const lfo = c.createOscillator();
-  lfo.frequency.value = 0.04;
-  const lfoGain = c.createGain();
-  lfoGain.gain.value = 300;
-  lfo.connect(lfoGain).connect(filter.frequency);
-  lfo.start();
-
-  filter.connect(ambientGain).connect(c.destination);
-
-  // Two voices a perfect fifth apart — calming, never demanding.
-  for (const { freq, detune } of [
-    { freq: 220.0, detune: -5 }, // A3
-    { freq: 329.63, detune: +6 }, // E4
-  ]) {
-    const osc = c.createOscillator();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    osc.detune.value = detune;
-    const g = c.createGain();
-    g.gain.value = 0.5;
-    osc.connect(g).connect(filter);
-    osc.start();
-    ambientNodes.push({ osc, gain: g, lfo, lfoGain });
+function clearFade() {
+  if (fadeTimer != null) {
+    clearInterval(fadeTimer);
+    fadeTimer = null;
   }
 }
 
-export function stopAmbient() {
-  if (!ctx || !ambientGain) return;
-  const now = ctx.currentTime;
-  ambientGain.gain.cancelScheduledValues(now);
-  ambientGain.gain.setValueAtTime(ambientGain.gain.value, now);
-  ambientGain.gain.linearRampToValueAtTime(0, now + 1.2);
-  // Stop oscillators after the fade.
-  const ag = ambientGain;
-  const nodes = ambientNodes;
-  ambientNodes = [];
-  ambientGain = null;
-  setTimeout(() => {
-    for (const n of nodes) {
-      try {
-        n.osc.stop();
-      } catch {}
+function fadeVolume(
+  audio: HTMLAudioElement,
+  target: number,
+  ms: number,
+  onDone?: () => void
+) {
+  clearFade();
+  const start = audio.volume;
+  const delta = target - start;
+  if (Math.abs(delta) < 0.001) {
+    audio.volume = target;
+    onDone?.();
+    return;
+  }
+  const steps = Math.max(1, Math.round(ms / 50));
+  let step = 0;
+  fadeTimer = setInterval(() => {
+    step++;
+    audio.volume = start + (delta * step) / steps;
+    if (step >= steps) {
+      clearFade();
+      audio.volume = target;
+      onDone?.();
     }
-    try {
-      ag.disconnect();
-    } catch {}
-  }, 1300);
+  }, ms / steps);
+}
+
+function getBgAudio(): HTMLAudioElement | null {
+  if (typeof window === "undefined") return null;
+  if (!bgAudio) {
+    bgAudio = new Audio(BACKGROUND_TRACK);
+    bgAudio.loop = true;
+    bgAudio.preload = "auto";
+    bgAudio.volume = 0;
+  }
+  return bgAudio;
+}
+
+export function startAmbient() {
+  if (typeof window === "undefined") return;
+  wantsAmbient = true;
+  const audio = getBgAudio();
+  if (!audio) return;
+  if (!audio.paused && audio.volume > 0.01) return;
+
+  clearFade();
+  audio
+    .play()
+    .then(() => fadeVolume(audio, AMBIENT_TARGET_VOLUME, 3000))
+    .catch(() => {
+      // Browsers block autoplay until the visitor taps or clicks once.
+    });
+}
+
+export function stopAmbient() {
+  wantsAmbient = false;
+  const audio = bgAudio;
+  if (!audio) return;
+
+  fadeVolume(audio, 0, 1200, () => {
+    audio.pause();
+    audio.currentTime = 0;
+  });
+}
+
+export function unlockBackgroundAudio() {
+  if (!wantsAmbient) return;
+  const audio = getBgAudio();
+  if (!audio || !audio.paused) return;
+  startAmbient();
 }
 
 export function isAmbientPlaying(): boolean {
-  return ambientGain != null;
+  return wantsAmbient && bgAudio != null && !bgAudio.paused;
 }
